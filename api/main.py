@@ -19,6 +19,7 @@ from fastapi import (
     FastAPI, HTTPException, Query,
     UploadFile, File, Depends
 )
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.security import (
@@ -1504,6 +1505,12 @@ def debug_schema():
 # 20. ROOT ENDPOINT
 # =========================================================
 
+
+# Mount frontend static files (/app -> app/)
+_app_static_dir = Path(__file__).resolve().parent.parent / "app"
+if _app_static_dir.is_dir():
+    app.mount("/app", StaticFiles(directory=str(_app_static_dir), html=True), name="app")
+
 @app.get("/")
 def root():
     return {
@@ -1564,3 +1571,4 @@ def get_dashboard_hortikultura():
         "klaster": klaster,
         "prediksi": prediksi
     }
+
