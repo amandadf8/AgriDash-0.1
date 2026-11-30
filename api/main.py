@@ -32,6 +32,47 @@ from jose import JWTError, jwt
 from sklearn.preprocessing import StandardScaler
 from sklearn.decomposition import PCA
 
+# --- Auto-load .env & lightweight cache helpers ---
+try:
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
+except Exception:
+    _env_path = Path(__file__).resolve().parent.parent / ".env"
+    if _env_path.is_file():
+        for _line in _env_path.read_text(encoding="utf-8", errors="replace").splitlines():
+            _s = _line.strip()
+            if not _s or _s.startswith("#") or "=" not in _s:
+                continue
+            _k, _v = _s.split("=", 1)
+            _k = _k.strip()
+            _v = _v.strip().strip('"').strip("'")
+            if _k and _k not in os.environ:
+                os.environ[_k] = _v
+
+_MTIME_CACHE = {}
+_TTL_CACHE = {}
+
+def cache_by_mtime(key: str, path: Path, loader):
+    mtime = path.stat().st_mtime if path.exists() else None
+    cached = _MTIME_CACHE.get(key)
+    if cached and cached[0] == mtime:
+        return cached[1]
+    value = loader()
+    _MTIME_CACHE[key] = (mtime, value)
+    return value
+
+def cache_by_ttl(key: str, ttl_seconds: int, loader):
+    import time
+    now = time.monotonic()
+    cached = _TTL_CACHE.get(key)
+    if cached and (now - cached[0]) < ttl_seconds:
+        return cached[1]
+    value = loader()
+    _TTL_CACHE[key] = (now, value)
+    return value
+# --- End helpers ---
+
+
 
 # =========================================================
 # 1. KONFIGURASI PROJECT
@@ -45,7 +86,7 @@ load_dotenv(PROJECT_DIR / ".env")
 SECRET_KEY = os.getenv("SECRET_KEY", "agri-dash-secret-key-change-this")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
-API_INDONESIA_KEY = os.getenv("API_INDONESIA_KEY")
+API_INDONESIA_KEY = os.getenv("API_INDONESIA_KEY") or API_INDONESIA_KEY
 APP_ENVIRONMENT = os.getenv("AGRIDASH_ENVIRONMENT", os.getenv("APP_ENV", "development")).strip().lower()
 BMKG_BASE_URL = "https://api.bmkg.go.id/publik/prakiraan-cuaca"
 
@@ -729,12 +770,14 @@ def get_ringkasan_status():
 # =========================================================
 
 def fetch_bmkg(kode_kecamatan):
-    try:
-        response = requests.get(BMKG_BASE_URL, params={"adm4": kode_kecamatan}, timeout=20)
-        response.raise_for_status()
-        return response.json()
-    except requests.RequestException as error:
-        raise HTTPException(status_code=502, detail=f"Gagal mengambil data BMKG: {error}")
+    def _load():
+        try:
+            response = requests.get(BMKG_BASE_URL, params={"adm4": kode_kecamatan}, timeout=20)
+            response.raise_for_status()
+            return response.json()
+        except requests.RequestException as error:
+            raise HTTPException(status_code=502, detail=f"Gagal mengambil data BMKG: {error}")
+    return cache_by_ttl(f"bmkg:{kode_kecamatan}", 600, _load)
 
 def extract_bmkg_forecast(data):
     forecasts = []
@@ -778,27 +821,103 @@ def get_ews_cuaca(kode_kecamatan: str):
 
 @app.post("/api/v1/prediksi")
 def prediksi_produksi(request: PrediksiRequest):
-    if request.bulan_ke_depan < 1: raise HTTPException(status_code=400, detail="Bulan prediksi minimal 1.")
+    if request.bulan_ke_depan < 1:
+        raise HTTPException(status_code=400, detail="Bulan prediksi minimal 1.")
+
+    kec_key = normalize_text(request.kecamatan)
+    tan_key = normalize_text(request.tanaman)
+
+    if MODEL_BUNDLE and "forecast_long" in MODEL_BUNDLE:
+        fl = normalize_columns(MODEL_BUNDLE["forecast_long"].copy())
+        kec_col = get_kecamatan_column(fl)
+        tan_col = find_column(fl, ["tanaman", "komoditas"])
+        prod_col = find_column(fl, ["produksi_ton", "produksi", "prediksi"])
+        tipe_col = find_column(fl, ["tipe"])
+        tahun_col = find_column(fl, ["tahun", "year"])
+
+        if kec_col and tan_col and prod_col:
+            sub = fl[
+                (fl[kec_col].map(normalize_text) == kec_key)
+                & (fl[tan_col].map(normalize_text) == tan_key)
+            ].copy()
+
+            if not sub.empty:
+                actual_sub = sub[sub[tipe_col].astype(str).str.strip().str.casefold() == "aktual"] if tipe_col else sub.iloc[0:0]
+                forecast_sub = sub[sub[tipe_col].astype(str).str.strip().str.casefold().isin(["forecast", "prediksi"])] if tipe_col else sub
+
+                if tahun_col and not actual_sub.empty:
+                    actual_sub = actual_sub.sort_values(tahun_col)
+                if tahun_col and not forecast_sub.empty:
+                    forecast_sub = forecast_sub.sort_values(tahun_col)
+
+                basis_val = safe_float(actual_sub[prod_col].iloc[-1]) if not actual_sub.empty else None
+                if basis_val is None:
+                    df_fallback = load_tanaman()
+                    m_fb = df_fallback[
+                        (df_fallback["kecamatan"].map(normalize_text) == kec_key)
+                        & (df_fallback["tanaman"].map(normalize_text) == tan_key)
+                    ]
+                    basis_val = safe_float(m_fb["produksi_ton"].mean()) if not m_fb.empty else 0.0
+
+                if not forecast_sub.empty:
+                    idx = min(request.bulan_ke_depan - 1, len(forecast_sub) - 1)
+                    row = forecast_sub.iloc[idx]
+                    pred_val = safe_float(row[prod_col])
+                    if pred_val is not None:
+                        low_val = safe_float(row["produksi_lower"]) if "produksi_lower" in forecast_sub.columns else None
+                        high_val = safe_float(row["produksi_upper"]) if "produksi_upper" in forecast_sub.columns else None
+                        yr_val = _year_str(row[tahun_col]) if tahun_col and pd.notna(row[tahun_col]) else None
+                        return {
+                            "kecamatan": request.kecamatan,
+                            "tanaman": request.tanaman,
+                            "tahun": yr_val,
+                            "produksi_awal": round(float(basis_val or 0.0), 2),
+                            "bulan_ke_depan": request.bulan_ke_depan,
+                            "prediksi_produksi": round(float(pred_val), 2),
+                            "produksi_lower": round(float(low_val), 2) if low_val is not None else None,
+                            "produksi_upper": round(float(high_val), 2) if high_val is not None else None,
+                            "keterangan": "Hasil model forecasting dari bundle tanaman pangan.",
+                        }
+
     df = load_tanaman()
-    matches = df[(df["kecamatan"].str.casefold() == request.kecamatan.casefold()) & (df["tanaman"].str.casefold() == request.tanaman.casefold())]
+    matches = df[
+        (df["kecamatan"].map(normalize_text) == kec_key)
+        & (df["tanaman"].map(normalize_text) == tan_key)
+    ]
+    if matches["produksi_ton"].count() == 0:
+        raise HTTPException(status_code=404, detail="Data produksi tidak ditemukan.")
 
-    if matches["produksi_ton"].count() == 0: raise HTTPException(status_code=404, detail="Data produksi tidak ditemukan.")
-
-    produksi_awal = float(matches["produksi_ton"].sum())
+    produksi_awal = float(matches["produksi_ton"].mean())
     faktor = 1 + 0.05 * request.bulan_ke_depan
-    hasil = produksi_awal * faktor * (1 + random.uniform(-0.02, 0.02))
+    hasil = produksi_awal * faktor
 
-    return {"kecamatan": request.kecamatan, "tanaman": request.tanaman, "produksi_awal": round(produksi_awal, 2), "bulan_ke_depan": request.bulan_ke_depan, "prediksi_produksi": round(hasil, 2), "keterangan": "Simulasi, bukan hasil model machine learning."}
+    return {
+        "kecamatan": request.kecamatan,
+        "tanaman": request.tanaman,
+        "produksi_awal": round(produksi_awal, 2),
+        "bulan_ke_depan": request.bulan_ke_depan,
+        "prediksi_produksi": round(hasil, 2),
+        "keterangan": "Estimasi berbasis rata-rata historis (fallback tanpa data forecast).",
+    }
 
 @app.get("/api/v1/harga-pangan")
 def get_harga_pangan():
-    if not API_INDONESIA_KEY: raise HTTPException(status_code=503, detail="API_INDONESIA_KEY belum dikonfigurasi.")
-    try:
-        response = requests.get("https://use.apiindonesia.id/api/v1/harga-pangan/harga", headers={"x-api-key": API_INDONESIA_KEY}, params={"tingkat": "konsumen", "wilayah": "provinsi", "provinsi": "jawa timur", "limit": 100}, timeout=20)
-        response.raise_for_status()
-        return response.json()
-    except requests.RequestException as error:
-        raise HTTPException(status_code=502, detail=f"Gagal mengambil harga pangan: {error}")
+    active_key = os.getenv("API_INDONESIA_KEY") or API_INDONESIA_KEY
+    if not active_key:
+        raise HTTPException(status_code=503, detail="API_INDONESIA_KEY belum dikonfigurasi.")
+    def _load():
+        try:
+            response = requests.get(
+                "https://use.apiindonesia.id/api/v1/harga-pangan/harga",
+                headers={"x-api-key": active_key},
+                params={"tingkat": "konsumen", "wilayah": "provinsi", "provinsi": "jawa timur", "limit": 100},
+                timeout=20,
+            )
+            response.raise_for_status()
+            return response.json()
+        except requests.RequestException as error:
+            raise HTTPException(status_code=502, detail=f"Gagal mengambil harga pangan: {error}")
+    return cache_by_ttl("harga_pangan:jatim", 600, _load)
 
 
 # =========================================================
@@ -1571,4 +1690,7 @@ def get_dashboard_hortikultura():
         "klaster": klaster,
         "prediksi": prediksi
     }
+
+
+
 
