@@ -604,32 +604,88 @@
             <div class="page-title">
                 <div>
                     <h1>Harga Pangan</h1>
-                    <p>Pantau perkembangan harga komoditas pangan.</p>
+                    <p>Pantau perkembangan harga komoditas pangan tingkat konsumen Kabupaten Kediri (Sumber: Siskaperbapo Jatim - Pasar Pamenang, Gringging &amp; Ngadiluwih).</p>
                 </div>
                 <button class="green-button" onclick="loadHarga()">
                     <i class="fa-solid fa-rotate"></i> Perbarui Data
                 </button>
             </div>
 
-            <div class="stats-grid small-stats" id="hargaSummary">
-                <div class="stat-card">
-                    <span class="stat-label">Data Harga</span>
-                    <h2>Memuat...</h2>
+            <!-- 4 KPI Cards Bersih -->
+            <div class="hp-kpi-grid" id="hargaSummary">
+                <div class="card hp-kpi-card">
+                    <span class="hp-kpi-label">Memuat data harga...</span>
+                    <div class="hp-kpi-val">-</div>
                 </div>
             </div>
 
-            <div class="card full-chart">
-                <div class="card-header">
-                    <h3>Perkembangan Harga Komoditas</h3>
-                    <select id="filterHargaKomoditas" onchange="loadHarga()">
-                        <option value="">Semua Komoditas</option>
-                        <option value="Jagung">Jagung</option>
-                        <option value="Cabai">Cabai</option>
-                        <option value="Bawang Merah">Bawang Merah</option>
-                    </select>
+            <!-- 2 Visualisasi Berdampingan -->
+            <div class="hp-charts-grid">
+                <div class="card hp-chart-card">
+                    <div class="hp-card-head">
+                        <div>
+                            <h3>Pergerakan Harga Hari Ini</h3>
+                            <p id="hpDeltaSub">Komoditas dengan perubahan harga dibanding kemarin</p>
+                        </div>
+                        <span class="hp-live-pill">Update Harian</span>
+                    </div>
+                    <div class="hp-canvas-box">
+                        <canvas id="priceDeltaChart"></canvas>
+                    </div>
                 </div>
-                <div class="price-chart-container">
-                    <canvas id="priceChart"></canvas>
+
+                <div class="card hp-chart-card">
+                    <div class="hp-card-head">
+                        <div>
+                            <h3>Harga Komoditas Utama</h3>
+                            <p id="hpLevelSub">Perbandingan harga per satuan di pasar Kabupaten Kediri</p>
+                        </div>
+                        <select id="filterHargaKategori" class="hp-select" onchange="applyHargaFilters()">
+                            <option value="">Komoditas Strategis</option>
+                        </select>
+                    </div>
+                    <div class="hp-canvas-box">
+                        <canvas id="priceChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabel Rincian -->
+            <div class="card" style="margin-top: 20px;">
+                <div class="hp-card-head" style="margin-bottom: 14px;">
+                    <div>
+                        <h3>Rincian Daftar Harga Komoditas</h3>
+                        <p id="hargaTableCount">Menampilkan seluruh komoditas pangan terpantau</p>
+                    </div>
+                    <div class="hp-toolbar">
+                        <div class="hp-pill-group" id="hpStatusPills">
+                            <button type="button" class="hp-pill active" data-status="" onclick="setHargaStatusPill(this, '')">Semua</button>
+                            <button type="button" class="hp-pill" data-status="naik" onclick="setHargaStatusPill(this, 'naik')">Naik</button>
+                            <button type="button" class="hp-pill" data-status="turun" onclick="setHargaStatusPill(this, 'turun')">Turun</button>
+                            <button type="button" class="hp-pill" data-status="stabil" onclick="setHargaStatusPill(this, 'stabil')">Stabil</button>
+                        </div>
+                        <input type="text" id="searchHargaInput" placeholder="Cari komoditas..."
+                               oninput="applyHargaFilters()" class="hp-search">
+                    </div>
+                </div>
+                <div class="table-responsive" style="overflow-x: auto;">
+                    <table class="data-table hp-table" style="width: 100%; border-collapse: collapse;">
+                        <thead>
+                            <tr>
+                                <th style="width: 44px;">No</th>
+                                <th>Kategori</th>
+                                <th>Komoditas</th>
+                                <th>Satuan</th>
+                                <th style="text-align: right;">Harga Kemarin</th>
+                                <th style="text-align: right;">Harga Hari Ini</th>
+                                <th style="text-align: center;">Perubahan</th>
+                                <th>Tanggal</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabelHarga">
+                            <tr><td colspan="8" style="text-align:center; padding: 24px;">Memuat data harga...</td></tr>
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </section>

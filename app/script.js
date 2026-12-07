@@ -1995,44 +1995,308 @@ function setupForecastFilter() {
 function getPriceValue(row) { return toNumber(getValue(row, ["harga", "price", "harga_konsumen", "harga_rata_rata", "value"])); }
 function getPriceName(row) { return getValue(row, ["komoditas", "nama_komoditas", "name", "commodity"], "—"); }
 
+let ALL_HARGA_ROWS = [];
+let CURRENT_HARGA_STATUS = "";
+
+function fmtHargaRp(val) {
+    const n = Number(val);
+    if (Number.isNaN(n) || n === 0) return "-";
+    const absStr = Math.round(Math.abs(n)).toLocaleString("id-ID");
+    return n < 0 ? "-Rp " + absStr : "Rp " + absStr;
+}
+
+function setHargaStatusPill(btn, statusVal) {
+    CURRENT_HARGA_STATUS = statusVal || "";
+    document.querySelectorAll("#hpStatusPills .hp-pill").forEach(el => el.classList.remove("active"));
+    if (btn) btn.classList.add("active");
+    applyHargaFilters();
+}
+
 async function loadPriceData() {
+    const summary = document.getElementById("hargaSummary");
     try {
         const response = await apiFetch("/api/v1/harga-pangan");
         const allRows = findFirstArray(response);
-        if (!allRows.length) { setTableEmpty("tabelHarga", "Data harga pangan belum tersedia.", 5); return; }
-        const highest = [...allRows].sort((a, b) => (getPriceValue(b) || 0) - (getPriceValue(a) || 0))[0];
-        setText("hargaTertinggiNama", getPriceName(highest));
-        setText("hargaTertinggiNilai", formatCurrency(getPriceValue(highest)));
-        const filter = document.getElementById("filterHargaKomoditas")?.value || "";
-        const rows = allRows.filter(row => !filter || String(getPriceName(row)).toLowerCase().includes(filter.toLowerCase()));
-        const summary = document.getElementById("hargaSummary");
-        if (summary) summary.innerHTML = `<p>${rows.length} data harga tersedia.</p>`;
-        renderPriceTable(rows);
-        renderPriceChart(rows);
+        if (!allRows.length) {
+            if (summary) summary.innerHTML = `<div class="hp-kpi-card"><span class="hp-kpi-label">Data Harga</span><div class="hp-kpi-val">Kosong</div></div>`;
+            setTableEmpty("tabelHarga", "Data harga pangan belum tersedia.", 8);
+            return;
+        }
+
+        ALL_HARGA_ROWS = allRows.map(r => {
+            const harga = Number(getPriceValue(r) || r.harga || 0);
+            const kemarin = Number(r.harga_kemarin || harga);
+            const perubahan = r.perubahan !== undefined ? Number(r.perubahan) : (harga - kemarin);
+            return {
+                ...r,
+                _komoditas: getPriceName(r),
+                _kategori: r.kategori || "Pangan Pokok",
+                _satuan: r.satuan || r.unit || "kg",
+                _harga: harga,
+                _kemarin: kemarin,
+                _perubahan: perubahan,
+                _persen: r.persen_perubahan || (kemarin > 0 ? ((perubahan / kemarin) * 100).toFixed(2).replace(".", ",") + "%" : "0,00%"),
+                _tanggal: r.tanggal || r.periode || "-"
+            };
+        });
+
+        const katSelect = document.getElementById("filterHargaKategori");
+        if (katSelect) {
+            const prev = katSelect.value;
+            const kats = [...new Set(ALL_HARGA_ROWS.map(r => r._kategori))].sort();
+            katSelect.innerHTML = '<option value="">Komoditas Strategis (8)</option>' +
+                '<option value="__ALL__">Semua Kategori (' + kats.length + ')</option>' +
+                kats.map(k => `<option value="${escapeHTML(k)}">${escapeHTML(k)}</option>`).join("");
+            if (prev === "__ALL__" || kats.includes(prev)) katSelect.value = prev;
+        }
+
+        renderHargaSummaryCards(ALL_HARGA_ROWS);
+        renderDeltaChart(ALL_HARGA_ROWS);
+        applyHargaFilters();
     } catch (error) {
-        const summary = document.getElementById("hargaSummary");
-        if (summary) summary.innerHTML = `<div style="padding: 15px;color: #b91c1c;background: #fff1f2;border-radius: 10px;font-size: 12px;"><strong>Gagal memuat harga pangan</strong><p>${escapeHTML(error.message)}</p></div>`;
-        setText("hargaTertinggiNama", "—");
-        setText("hargaTertinggiNilai", "—");
-        setText("hargaTertinggiPeriode", "Data harga belum tersedia");
-        setTableEmpty("tabelHarga", error.message, 5);
+        if (summary) {
+            summary.innerHTML = `<div style="grid-column: 1 / -1; padding: 15px; color: #b91c1c; background: #fff1f2; border-radius: 12px; font-size: 13px;"><strong>Gagal memuat harga pangan</strong><p style="margin-top:4px;">${escapeHTML(error.message)}</p></div>`;
+        }
+        setTableEmpty("tabelHarga", error.message, 8);
     }
 }
 
 function loadHarga() { return loadPriceData(); }
 
+function renderHargaSummaryCards(rows) {
+    const summary = document.getElementById("hargaSummary");
+    if (!summary || !rows.length) return;
+
+    const naikList = rows.filter(r => r._perubahan > 0).sort((a, b) => b._perubahan - a._perubahan);
+    const turunList = rows.filter(r => r._perubahan < 0).sort((a, b) => a._perubahan - b._perubahan);
+    const stabilCount = rows.filter(r => r._perubahan === 0).length;
+    const sortedPrice = [...rows].filter(r => r._harga > 0).sort((a, b) => b._harga - a._harga);
+    const tertinggi = sortedPrice[0];
+    const terendah = sortedPrice[sortedPrice.length - 1];
+
+    const topNaik = naikList[0];
+    const topTurun = turunList[0];
+
+    summary.innerHTML = `
+        <div class="hp-kpi-card">
+            <div class="hp-kpi-head">
+                <span class="hp-kpi-label">Komoditas Terpantau</span>
+                <span class="hp-kpi-badge-icon hp-icon-green"><i class="fa-solid fa-basket-shopping"></i></span>
+            </div>
+            <div class="hp-kpi-val">${rows.length} Item</div>
+            <div class="hp-kpi-foot">${stabilCount} stabil | ${naikList.length} naik | ${turunList.length} turun</div>
+        </div>
+
+        <div class="hp-kpi-card">
+            <div class="hp-kpi-head">
+                <span class="hp-kpi-label">Kenaikan Tertinggi</span>
+                <span class="hp-kpi-badge-icon hp-icon-red"><i class="fa-solid fa-arrow-trend-up"></i></span>
+            </div>
+            <div class="hp-kpi-val ${topNaik ? "is-up" : ""}">${topNaik ? "+" + fmtHargaRp(topNaik._perubahan) : "Rp 0"}</div>
+            <div class="hp-kpi-foot">${topNaik ? `${escapeHTML(topNaik._komoditas)} (${escapeHTML(topNaik._persen)})` : "Semua komoditas stabil"}</div>
+        </div>
+
+        <div class="hp-kpi-card">
+            <div class="hp-kpi-head">
+                <span class="hp-kpi-label">Penurunan Terdalam</span>
+                <span class="hp-kpi-badge-icon hp-icon-teal"><i class="fa-solid fa-arrow-trend-down"></i></span>
+            </div>
+            <div class="hp-kpi-val ${topTurun ? "is-down" : ""}">${topTurun ? fmtHargaRp(topTurun._perubahan) : "Rp 0"}</div>
+            <div class="hp-kpi-foot">${topTurun ? `${escapeHTML(topTurun._komoditas)} (${escapeHTML(topTurun._persen)})` : "Tidak ada harga turun hari ini"}</div>
+        </div>
+
+        <div class="hp-kpi-card">
+            <div class="hp-kpi-head">
+                <span class="hp-kpi-label">Harga Tertinggi Pasar</span>
+                <span class="hp-kpi-badge-icon hp-icon-amber"><i class="fa-solid fa-tags"></i></span>
+            </div>
+            <div class="hp-kpi-val">${tertinggi ? fmtHargaRp(tertinggi._harga) : "-"}</div>
+            <div class="hp-kpi-foot">${tertinggi ? escapeHTML(tertinggi._komoditas) : "-"} | Terendah: ${terendah ? fmtHargaRp(terendah._harga) : "-"}</div>
+        </div>
+    `;
+}
+
+function renderDeltaChart(rows) {
+    const subEl = document.getElementById("hpDeltaSub");
+    const changed = rows
+        .filter(r => r._perubahan !== 0)
+        .sort((a, b) => Math.abs(b._perubahan) - Math.abs(a._perubahan));
+
+    if (!changed.length) {
+        if (subEl) subEl.textContent = "Seluruh 41 komoditas stabil (0 perubahan dibanding kemarin)";
+        createChart("priceDeltaChart", {
+            type: "bar",
+            data: { labels: ["Semua Komoditas Stabil"], datasets: [{ label: "Perubahan (Rp)", data: [0], backgroundColor: "#94a3b8" }] },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+        return;
+    }
+
+    if (subEl) subEl.textContent = `${changed.length} komoditas mengalami perubahan harga dibanding kemarin`;
+
+    const labels = changed.map(r => r._komoditas);
+    const values = changed.map(r => r._perubahan);
+    const bgColors = changed.map(r => r._perubahan > 0 ? "rgba(220, 38, 38, 0.85)" : "rgba(22, 163, 74, 0.85)");
+
+    createChart("priceDeltaChart", {
+        type: "bar",
+        data: {
+            labels,
+            datasets: [{
+                label: "Selisih Harga (Rp)",
+                data: values,
+                backgroundColor: bgColors,
+                borderRadius: 6,
+                barThickness: 16
+            }]
+        },
+        options: {
+            indexAxis: "y",
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => {
+                            const item = changed[ctx.dataIndex];
+                            const sign = item._perubahan > 0 ? "+" : "";
+                            return `${sign}${fmtHargaRp(item._perubahan)} (${item._persen}) | Kini: ${fmtHargaRp(item._harga)}`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    grid: { color: "rgba(226, 232, 240, 0.7)" },
+                    ticks: {
+                        font: { family: "getComputedStyle(document.body).fontFamily", size: 11, weight: "500" }, callback: v => (v > 0 ? "+Rp " : v < 0 ? "-Rp " : "Rp ") + Math.abs(Number(v)).toLocaleString("id-ID")
+                    }
+                },
+                y: {
+                    grid: { display: false },
+                    ticks: { font: { family: "getComputedStyle(document.body).fontFamily", size: 11, weight: "600" }, color: "#1e293b" }
+                }
+            }
+        }
+    });
+}
+
+function applyHargaFilters() {
+    const katVal = document.getElementById("filterHargaKategori")?.value || "";
+    const searchVal = (document.getElementById("searchHargaInput")?.value || "").trim().toLowerCase();
+
+    const filteredTable = ALL_HARGA_ROWS.filter(r => {
+        if (katVal && katVal !== "__ALL__" && r._kategori !== katVal) return false;
+        if (CURRENT_HARGA_STATUS === "naik" && r._perubahan <= 0) return false;
+        if (CURRENT_HARGA_STATUS === "turun" && r._perubahan >= 0) return false;
+        if (CURRENT_HARGA_STATUS === "stabil" && r._perubahan !== 0) return false;
+        if (searchVal && !r._komoditas.toLowerCase().includes(searchVal) && !r._kategori.toLowerCase().includes(searchVal)) return false;
+        return true;
+    });
+
+    const countEl = document.getElementById("hargaTableCount");
+    if (countEl) {
+        countEl.textContent = `Menampilkan ${filteredTable.length} dari ${ALL_HARGA_ROWS.length} komoditas pangan Kabupaten Kediri`;
+    }
+
+    renderPriceTable(filteredTable);
+    renderPriceChart(ALL_HARGA_ROWS, katVal);
+}
+
+function filterTabelHarga() { applyHargaFilters(); }
+
 function renderPriceTable(rows) {
     const table = document.getElementById("tabelHarga");
     if (!table) return;
-    table.innerHTML = rows.map(row => `<tr><td>${escapeHTML(getPriceName(row))}</td><td>${formatCurrency(getPriceValue(row))}</td><td>${escapeHTML(getValue(row, ["satuan", "unit"], "—"))}</td><td>${escapeHTML(getValue(row, ["wilayah", "provinsi"], "—"))}</td><td>${escapeHTML(getValue(row, ["tanggal", "periode"], "—"))}</td></tr>`).join("");
+    if (!rows.length) {
+        table.innerHTML = `<tr><td colspan="8" style="text-align:center; padding: 24px; color: #64748b;">Tidak ada komoditas yang sesuai filter.</td></tr>`;
+        return;
+    }
+
+    table.innerHTML = rows.map((r, idx) => {
+        let badgeHtml = `<span class="hp-delta-badge flat">Stabil (0,00%)</span>`;
+        if (r._perubahan > 0) {
+            badgeHtml = `<span class="hp-delta-badge up"><i class="fa-solid fa-caret-up"></i> +${fmtHargaRp(r._perubahan)} (${escapeHTML(r._persen)})</span>`;
+        } else if (r._perubahan < 0) {
+            badgeHtml = `<span class="hp-delta-badge down"><i class="fa-solid fa-caret-down"></i> ${fmtHargaRp(r._perubahan)} (${escapeHTML(r._persen)})</span>`;
+        }
+
+        return `
+            <tr>
+                <td>${idx + 1}</td>
+                <td><span class="hp-cat-tag">${escapeHTML(r._kategori)}</span></td>
+                <td style="font-weight: 600; color: #0f172a;">${escapeHTML(r._komoditas)}</td>
+                <td>${escapeHTML(r._satuan)}</td>
+                <td style="text-align: right; color: #64748b;">${fmtHargaRp(r._kemarin)}</td>
+                <td style="text-align: right; font-weight: 700; color: #0f172a;">${fmtHargaRp(r._harga)}</td>
+                <td style="text-align: center;">${badgeHtml}</td>
+                <td style="color: #64748b;">${escapeHTML(r._tanggal)}</td>
+            </tr>
+        `;
+    }).join("");
 }
 
-function renderPriceChart(rows) {
-    const grouped = {};
-    rows.forEach(row => { const name = getPriceName(row); const price = getPriceValue(row); if (price === null) return; grouped[name] = price; });
+function renderPriceChart(allRows, katVal) {
+    const subEl = document.getElementById("hpLevelSub");
+    const strategicKeys = [
+        "beras premium", "beras medium", "gula kristal putih", "minyak goreng minyakkita",
+        "minyak goreng minyakita", "daging ayam ras", "telur ayam ras", "cabe rawit merah", "bawang merah"
+    ];
+
+    let chartRows = [];
+    if (!katVal) {
+        chartRows = allRows.filter(r => strategicKeys.includes(r._komoditas.toLowerCase())).slice(0, 8);
+        if (!chartRows.length) chartRows = [...allRows].slice(0, 8);
+        if (subEl) subEl.textContent = "8 bahan pokok strategis masyarakat Kabupaten Kediri (Rp/satuan)";
+    } else if (katVal === "__ALL__") {
+        chartRows = [...allRows].sort((a, b) => b._harga - a._harga).slice(0, 10);
+        if (subEl) subEl.textContent = "Top 10 komoditas dengan harga tertinggi per satuan";
+    } else {
+        chartRows = allRows.filter(r => r._kategori === katVal);
+        if (subEl) subEl.textContent = `Kategori ${katVal} (${chartRows.length} komoditas)`;
+    }
+
+    const labels = chartRows.map(r => `${r._komoditas} (/${r._satuan})`);
+    const values = chartRows.map(r => r._harga);
+
     createChart("priceChart", {
-        type: "bar", data: { labels: Object.keys(grouped), datasets: [{ label: "Harga Pangan", data: Object.values(grouped), backgroundColor: CHART_COLORS }] },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { y: { beginAtZero: true, ticks: { callback: value => "Rp " + Number(value).toLocaleString("id-ID") } } } }
+        type: "bar",
+        data: {
+            labels,
+            datasets: [{
+                label: "Harga Hari Ini (Rp)",
+                data: values,
+                backgroundColor: "#2e7d32",
+                hoverBackgroundColor: "#1b5e20",
+                borderRadius: 6,
+                barThickness: 16
+            }]
+        },
+        options: {
+            indexAxis: "y",
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => `Harga Hari Ini: ${fmtHargaRp(ctx.parsed.x)}`
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    beginAtZero: true,
+                    grid: { color: "rgba(226, 232, 240, 0.7)" },
+                    ticks: { font: { family: "getComputedStyle(document.body).fontFamily", size: 11, weight: "500" }, callback: v => "Rp " + Number(v).toLocaleString("id-ID") }
+                },
+                y: {
+                    grid: { display: false },
+                    ticks: { font: { family: "getComputedStyle(document.body).fontFamily", size: 11, weight: "500" }, color: "#1e293b" }
+                }
+            }
+        }
     });
 }
 
@@ -2991,3 +3255,124 @@ if (document.readyState === "loading") {
     initializeDashboardEnhancements();
 
 }
+
+
+/* ==========================================================
+   ENHANCEMENT: Ringkasan 4 Kartu, Dropdown Dinamis & Tabel Harga
+========================================================== */
+(function() {
+    let cachedHargaRows = [];
+
+    function fmtRupiah(val) {
+        const n = Number(val) || 0;
+        return "Rp " + n.toLocaleString("id-ID");
+    }
+
+    function pickName(r) {
+        return r.komoditas || r.nama_komoditas || r.name || r.commodity || "?";
+    }
+
+    function pickPrice(r) {
+        const raw = r.harga ?? r.price ?? r.harga_konsumen ?? r.harga_rata_rata ?? r.value ?? 0;
+        return Number(String(raw).replace(/[^0-9.-]/g, "")) || 0;
+    }
+
+    function pickUnit(r) {
+        return r.satuan || r.unit || "kg";
+    }
+
+    function pickDate(r) {
+        return r.tanggal || r.periode || r.date || r.updated_at || "Aktual";
+    }
+
+    window.filterTabelHarga = function() {
+        const q = (document.getElementById("searchHargaInput")?.value || "").toLowerCase();
+        const sel = (document.getElementById("filterHargaKomoditas")?.value || "").toLowerCase();
+        const tbody = document.getElementById("tabelHarga");
+        if (!tbody) return;
+
+        const filtered = cachedHargaRows.filter(r => {
+            const nama = pickName(r).toLowerCase();
+            return (!q || nama.includes(q)) && (!sel || nama.includes(sel));
+        });
+
+        if (!filtered.length) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#6b7280; padding:16px;">Tidak ada data komoditas yang cocok.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = filtered.map((r, idx) => `
+            <tr>
+                <td>${idx + 1}</td>
+                <td><strong>${pickName(r)}</strong></td>
+                <td>${fmtRupiah(pickPrice(r))}</td>
+                <td>${pickUnit(r)}</td>
+                <td>${pickDate(r)}</td>
+            </tr>
+        `).join("");
+    };
+
+    async function enrichHargaSection() {
+        try {
+            const token = localStorage.getItem("token") || localStorage.getItem("access_token") || "";
+            const headers = token ? { "Authorization": "Bearer " + token } : {};
+            const res = await fetch("/api/v1/harga-pangan", { headers });
+            if (!res.ok) return;
+            const json = await res.json();
+            const rows = Array.isArray(json) ? json : (json.data || json.items || json.results || []);
+            if (!rows.length) return;
+
+            cachedHargaRows = rows;
+            const validPrices = rows.filter(r => pickPrice(r) > 0);
+            const sorted = [...validPrices].sort((a, b) => pickPrice(b) - pickPrice(a));
+            const maxItem = sorted[0];
+            const minItem = sorted[sorted.length - 1];
+            const avgPrice = validPrices.reduce((s, r) => s + pickPrice(r), 0) / (validPrices.length || 1);
+
+            // Isi 4 kartu ringkasan di #hargaSummary memakai class bawaan .stat-card
+            const summaryEl = document.getElementById("hargaSummary");
+            if (summaryEl) {
+                summaryEl.innerHTML = `
+                    <div class="stat-card">
+                        <span class="stat-label">Total Catatan Harga</span>
+                        <h2>${rows.length} <small>data</small></h2>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">Harga Tertinggi (${maxItem ? pickName(maxItem) : "-"})</span>
+                        <h2>${maxItem ? fmtRupiah(pickPrice(maxItem)) : "-"}</h2>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">Harga Terendah (${minItem ? pickName(minItem) : "-"})</span>
+                        <h2>${minItem ? fmtRupiah(pickPrice(minItem)) : "-"}</h2>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">Rata-Rata Harga Pangan</span>
+                        <h2>${fmtRupiah(Math.round(avgPrice))}</h2>
+                    </div>
+                `;
+            }
+
+            // Lengkapi dropdown #filterHargaKomoditas dengan semua komoditas unik
+            const selectEl = document.getElementById("filterHargaKomoditas");
+            if (selectEl) {
+                const currentVal = selectEl.value;
+                const uniqueNames = [...new Set(rows.map(pickName).filter(n => n && n !== "?"))].sort();
+                selectEl.innerHTML = '<option value="">Semua Komoditas</option>' +
+                    uniqueNames.map(n => `<option value="${n}">${n}</option>`).join("");
+                selectEl.value = currentVal;
+            }
+
+            window.filterTabelHarga();
+        } catch (err) {
+            console.warn("Enrich harga pangan:", err);
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        enrichHargaSection();
+        const btn = document.querySelector('#harga button[onclick*="loadHarga"]');
+        if (btn) btn.addEventListener("click", () => setTimeout(enrichHargaSection, 250));
+        const sel = document.getElementById("filterHargaKomoditas");
+        if (sel) sel.addEventListener("change", () => window.filterTabelHarga());
+    });
+})();

@@ -902,22 +902,97 @@ def prediksi_produksi(request: PrediksiRequest):
 
 @app.get("/api/v1/harga-pangan")
 def get_harga_pangan():
-    active_key = os.getenv("API_INDONESIA_KEY") or API_INDONESIA_KEY
-    if not active_key:
-        raise HTTPException(status_code=503, detail="API_INDONESIA_KEY belum dikonfigurasi.")
-    def _load():
+    import re as _re
+    from datetime import date as _date
+
+    def _parse_id_num(val: str) -> float:
+        cleaned = _re.sub(r"[^0-9,-]", "", str(val or "")).replace(".", "").replace(",", ".")
         try:
-            response = requests.get(
-                "https://use.apiindonesia.id/api/v1/harga-pangan/harga",
-                headers={"x-api-key": active_key},
-                params={"tingkat": "konsumen", "wilayah": "provinsi", "provinsi": "jawa timur", "limit": 100},
+            return float(cleaned)
+        except ValueError:
+            return 0.0
+
+    def _load():
+        today_str = _date.today().isoformat()
+        try:
+            from bs4 import BeautifulSoup
+            resp = requests.post(
+                "https://siskaperbapo.jatimprov.go.id/harga/tabel.nodesign",
+                data={"tanggal": "", "kabkota": "kedirikab", "pasar": ""},
+                headers={"User-Agent": "Mozilla/5.0", "X-Requested-With": "XMLHttpRequest"},
                 timeout=20,
             )
-            response.raise_for_status()
-            return response.json()
-        except requests.RequestException as error:
-            raise HTTPException(status_code=502, detail=f"Gagal mengambil harga pangan: {error}")
-    return cache_by_ttl("harga_pangan:jatim", 600, _load)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.text, "html.parser")
+            items = []
+            current_kategori = ""
+            for tr in soup.find_all("tr"):
+                cols = [c.get_text(" ", strip=True) for c in tr.find_all(["th", "td"])]
+                if len(cols) < 5:
+                    continue
+                no_col, nama_col, satuan_col, h_kemarin, h_sekarang = cols[0], cols[1], cols[2], cols[3], cols[4]
+                perubahan_col = cols[5] if len(cols) > 5 else "0"
+                persen_col = cols[6] if len(cols) > 6 else "0,00%"
+
+                if no_col and not nama_col.startswith("-"):
+                    current_kategori = nama_col.title()
+                    continue
+
+                if nama_col.startswith("-"):
+                    kom_name = nama_col.lstrip("- ").strip()
+                    kat_low = current_kategori.lower()
+                    kom_low = kom_name.lower()
+                    if any(w in kat_low for w in ["bangunan", "material", "pupuk", "elpigi", "gas"]) or any(
+                        w in kom_low for w in ["semen", "triplek", "besi beton", "paku ", "cat ", "pupuk ", "bata", "elpigi", "lpg"]
+                    ):
+                        continue
+                    if kom_name == "Halus":
+                        kom_name = "Garam Halus"
+                    elif kom_name.isupper():
+                        kom_name = kom_name.title()
+                    harga_val = _parse_id_num(h_sekarang) or _parse_id_num(h_kemarin)
+                    if harga_val <= 0:
+                        continue
+                    items.append({
+                        "tingkat": "konsumen",
+                        "wilayah": "Kabupaten Kediri",
+                        "kabupaten": "Kabupaten Kediri",
+                        "provinsi": "Jawa Timur",
+                        "kategori": current_kategori,
+                        "komoditas": kom_name,
+                        "satuan": satuan_col or "kg",
+                        "tanggal": today_str,
+                        "harga": int(round(harga_val)),
+                        "harga_kemarin": int(round(_parse_id_num(h_kemarin))),
+                        "perubahan": int(round(_parse_id_num(perubahan_col))),
+                        "persen_perubahan": persen_col,
+                        "sumber": "Siskaperbapo Jatim (Kabupaten Kediri)",
+                    })
+
+            if items:
+                return {
+                    "success": True,
+                    "wilayah": "Kabupaten Kediri",
+                    "sumber": "Siskaperbapo Provinsi Jawa Timur (Pasar Pamenang, Gringging, Ngadiluwih)",
+                    "tanggal": today_str,
+                    "total": len(items),
+                    "data": items,
+                }
+        except Exception as siskaperbapo_err:
+            active_key = os.getenv("API_INDONESIA_KEY") or API_INDONESIA_KEY
+            if active_key:
+                response = requests.get(
+                    "https://use.apiindonesia.id/api/v1/harga-pangan/harga",
+                    headers={"x-api-key": active_key},
+                    params={"tingkat": "konsumen", "wilayah": "provinsi", "provinsi": "jawa timur", "limit": 100},
+                    timeout=20,
+                )
+                response.raise_for_status()
+                return response.json()
+            raise HTTPException(status_code=502, detail=f"Gagal mengambil harga pangan Kabupaten Kediri: {siskaperbapo_err}")
+
+    return cache_by_ttl("harga_pangan:kab_kediri_clean", 600, _load)
+
 
 
 # =========================================================

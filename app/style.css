@@ -4610,4 +4610,300 @@ td {
 
 }
 
+/* === HARGA PANGAN REDESIGN === */
+#harga .hp-kpi-grid,
+#harga .hp-kpi-grid div,
+#harga .hp-kpi-grid span,
+#harga .hp-charts-grid,
+#harga .hp-card-head,
+#harga .hp-card-head div,
+#harga .hp-toolbar {
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    background-image: none !important;
+}
 
+/* 1. KPI Grid & Cards - Skala kompak sejajar Dashboard */
+#harga .hp-kpi-grid {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 14px !important;
+    margin-bottom: 16px !important;
+    background: transparent !important;
+    padding: 0 !important;
+}
+@media (max-width: 1100px) {
+    #harga .hp-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 640px) {
+    #harga .hp-kpi-grid { grid-template-columns: 1fr !important; }
+}
+
+#harga .hp-kpi-card {
+    position: relative !important;
+    overflow: hidden !important;
+    background: #ffffff !important;
+    border: 1px solid #e5e7eb !important;
+    border-radius: 14px !important;
+    padding: 14px 16px !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    gap: 6px !important;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.2s ease !important;
+}
+
+#harga .hp-kpi-card::before {
+    content: "" !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 3px !important;
+    background: linear-gradient(90deg, #2e7d32, #66bb6a) !important;
+    transform: scaleX(0) !important;
+    transform-origin: left !important;
+    transition: transform 0.22s ease !important;
+}
+#harga .hp-kpi-card:nth-child(2)::before { background: linear-gradient(90deg, #dc2626, #f87171) !important; }
+#harga .hp-kpi-card:nth-child(3)::before { background: linear-gradient(90deg, #0284c7, #38bdf8) !important; }
+#harga .hp-kpi-card:nth-child(4)::before { background: linear-gradient(90deg, #d97706, #fbbf24) !important; }
+
+#harga .hp-kpi-card:hover {
+    transform: translateY(-3px) !important;
+    box-shadow: 0 10px 20px -6px rgba(15, 23, 42, 0.08) !important;
+    border-color: #cbd5e1 !important;
+}
+#harga .hp-kpi-card:hover::before { transform: scaleX(1) !important; }
+
+#harga .hp-kpi-head {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    background: transparent !important;
+    padding: 0 !important;
+}
+
+#harga .hp-kpi-label {
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    color: #64748b !important;
+    background: transparent !important;
+    padding: 0 !important;
+}
+
+#harga .hp-kpi-badge-icon {
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 8px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 12px !important;
+    flex-shrink: 0 !important;
+    transition: transform 0.2s ease !important;
+}
+#harga .hp-kpi-card:hover .hp-kpi-badge-icon { transform: scale(1.08) !important; }
+#harga .hp-icon-green { background: #dcfce7 !important; color: #15803d !important; }
+#harga .hp-icon-red { background: #fee2e2 !important; color: #b91c1c !important; }
+#harga .hp-icon-teal { background: #e0f2fe !important; color: #0369a1 !important; }
+#harga .hp-icon-amber { background: #fef3c7 !important; color: #b45309 !important; }
+
+#harga .hp-kpi-val {
+    font-size: 20px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    letter-spacing: -0.015em !important;
+    line-height: 1.2 !important;
+    font-variant-numeric: tabular-nums !important;
+    background: transparent !important;
+    padding: 0 !important;
+}
+#harga .hp-kpi-val.is-up { color: #dc2626 !important; }
+#harga .hp-kpi-val.is-down { color: #15803d !important; }
+
+#harga .hp-kpi-foot {
+    font-size: 11.5px !important;
+    color: #64748b !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    background: transparent !important;
+    padding: 0 !important;
+}
+
+/* 2. Charts Grid & Cards - Proporsi 2 kolom seimbang */
+#harga .hp-charts-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 16px !important;
+    background: transparent !important;
+    padding: 0 !important;
+}
+@media (max-width: 1024px) {
+    #harga .hp-charts-grid { grid-template-columns: 1fr !important; }
+}
+
+#harga .hp-chart-card {
+    background: #ffffff !important;
+    border: 1px solid #e5e7eb !important;
+    border-radius: 14px !important;
+    padding: 16px 18px !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035) !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+}
+#harga .hp-chart-card:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 10px 20px -6px rgba(15, 23, 42, 0.07) !important;
+}
+
+#harga .hp-card-head {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+    margin-bottom: 10px !important;
+    background: transparent !important;
+    padding: 0 !important;
+}
+#harga .hp-card-head h3 {
+    margin: 0 0 2px 0 !important;
+    font-size: 14.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+}
+#harga .hp-card-head p {
+    margin: 0 !important;
+    font-size: 11.5px !important;
+    color: #64748b !important;
+}
+
+#harga .hp-live-pill {
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    padding: 4px 10px !important;
+    border-radius: 999px !important;
+    background: #f0fdf4 !important;
+    color: #15803d !important;
+    border: 1px solid #bbf7d0 !important;
+}
+
+#harga .hp-canvas-box {
+    position: relative !important;
+    height: 275px !important;
+    width: 100% !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+}
+
+/* 3. Toolbar & Tabel Rincian - Ukuran kontrol & baris seimbang */
+#harga .hp-toolbar {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+    background: transparent !important;
+    padding: 0 !important;
+}
+
+#harga .hp-pill-group {
+    display: inline-flex !important;
+    background: #f1f5f9 !important;
+    padding: 3px !important;
+    border-radius: 9px !important;
+    gap: 2px !important;
+}
+
+#harga .hp-pill {
+    border: none !important;
+    background: transparent !important;
+    padding: 5px 10px !important;
+    border-radius: 7px !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    color: #475569 !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+}
+#harga .hp-pill.active {
+    background: #2e7d32 !important;
+    color: #ffffff !important;
+}
+
+#harga .hp-select,
+#harga .hp-search {
+    padding: 6px 10px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 8px !important;
+    font-size: 12px !important;
+    background: #ffffff !important;
+    color: #1e293b !important;
+}
+#harga .hp-search { min-width: 185px !important; }
+
+#harga .hp-table th {
+    padding: 10px 12px !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    color: #64748b !important;
+}
+
+#harga .hp-table td {
+    padding: 10px 12px !important;
+    font-size: 12.5px !important;
+    color: #334155 !important;
+    vertical-align: middle !important;
+}
+
+#harga .hp-table td:nth-child(1),
+#harga .hp-table td:nth-child(5),
+#harga .hp-table td:nth-child(6),
+#harga .hp-table td:nth-child(8),
+#harga .hp-delta-badge {
+    font-variant-numeric: tabular-nums !important;
+}
+
+#harga .hp-cat-tag {
+    display: inline-block !important;
+    padding: 2px 8px !important;
+    border-radius: 6px !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    background: #f1f5f9 !important;
+    color: #334155 !important;
+}
+
+#harga .hp-delta-badge {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    padding: 3px 9px !important;
+    border-radius: 999px !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    white-space: nowrap !important;
+}
+#harga .hp-delta-badge.up { background: #fef2f2 !important; color: #dc2626 !important; }
+#harga .hp-delta-badge.down { background: #f0fdf4 !important; color: #15803d !important; }
+#harga .hp-delta-badge.flat { background: #f8fafc !important; color: #64748b !important; border: 1px solid #e2e8f0 !important; }
+
+/* === EWS CUACA BADGE SPACING === */
+#cuaca .ews-badge,
+#cuaca [id*="ewsStatus"],
+#cuaca [class*="status-badge"] {
+    display: inline-block;
+    margin-right: 8px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 12px;
+    background: #dcfce7;
+    color: #15803d;
+}
