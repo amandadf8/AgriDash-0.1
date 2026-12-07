@@ -86,7 +86,7 @@ load_dotenv(PROJECT_DIR / ".env")
 SECRET_KEY = os.getenv("SECRET_KEY", "agri-dash-secret-key-change-this")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
-API_INDONESIA_KEY = os.getenv("API_INDONESIA_KEY") or API_INDONESIA_KEY
+API_INDONESIA_KEY = os.getenv("API_INDONESIA_KEY", "") 
 APP_ENVIRONMENT = os.getenv("AGRIDASH_ENVIRONMENT", os.getenv("APP_ENV", "development")).strip().lower()
 BMKG_BASE_URL = "https://api.bmkg.go.id/publik/prakiraan-cuaca"
 
