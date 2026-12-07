@@ -1830,6 +1830,25 @@ function renderForecastChart(commodity = "") {
         });
     }
 
+    const allNumericVals = [...actualValues, ...partialActualValues, ...forecastValues, ...partialForecastValues]
+        .filter(v => typeof v === "number" && Number.isFinite(v));
+    let ySuggestedMin = undefined;
+    let ySuggestedMax = undefined;
+    if (allNumericVals.length) {
+        const minV = Math.min(...allNumericVals);
+        const maxV = Math.max(...allNumericVals);
+        const span = maxV - minV;
+        const pad = span > 0 ? span * 0.35 : Math.max(Math.abs(maxV) * 0.02, 1);
+        ySuggestedMin = Math.max(0, minV - pad);
+        ySuggestedMax = maxV + pad;
+    }
+
+    const subHeaderEl = document.getElementById("prChartSubtitle");
+    if (subHeaderEl) {
+        subHeaderEl.textContent = `${formatForecastCommodity(category)} - ${locationLabel} (Satuan: ${unit})`;
+    }
+
+    const bodyFont = getComputedStyle(document.body).fontFamily;
     const legend = chartLegend();
     createChart(canvas.id, {
         type: "line",
@@ -1840,21 +1859,40 @@ function renderForecastChart(commodity = "") {
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
             plugins: {
                 legend: {
                     ...legend,
                     labels: {
                         ...legend.labels,
-                        font: { family: "Poppins", size: 11 },
+                        font: { family: bodyFont, size: 11.5, weight: "600" },
                         filter: item => item.text !== "Transisi (cakupan sebanding)"
                     }
                 },
-                subtitle: { display: true, text: `${formatForecastCommodity(category)} · ${locationLabel} · ${unit}`, font: { family: "Poppins", size: 10 } }
+                tooltip: {
+                    callbacks: {
+                        label: ctx => `${ctx.dataset.label}: ${formatNumber(ctx.parsed.y, 2)} ${unit}`
+                    }
+                }
             },
             scales: {
-                ...chartScales(),
-                x: { ...chartScales().x, title: { display: true, text: "Periode" } },
-                y: { ...chartScales().y, title: { display: true, text: `Produksi (${unit})` } }
+                x: {
+                    grid: { display: false },
+                    ticks: { font: { family: bodyFont, size: 11.5, weight: "500" }, color: "#475569" },
+                    title: { display: true, text: "Periode Tahun", font: { family: bodyFont, size: 11.5, weight: "600" }, color: "#64748b" }
+                },
+                y: {
+                    beginAtZero: false,
+                    min: ySuggestedMin,
+                    max: ySuggestedMax,
+                    grid: { color: "rgba(226, 232, 240, 0.75)" },
+                    ticks: {
+                        font: { family: bodyFont, size: 11, weight: "500" },
+                        color: "#475569",
+                        callback: v => formatNumber(v, 0)
+                    },
+                    title: { display: true, text: `Produksi (${unit})`, font: { family: bodyFont, size: 11.5, weight: "600" }, color: "#64748b" }
+                }
             }
         }
     });
@@ -1876,6 +1914,29 @@ function renderForecastChart(commodity = "") {
         }
     }
     if (summary) summary.innerHTML = `<p>${rows.length} baris data · ${periods} · satuan ${escapeHTML(unit)}.</p>${coverageNote ? `<p class="forecast-data-note">${escapeHTML(coverageNote)}</p>` : ""}`;
+    const latestActVal = latestActualYear !== undefined ? grouped.actual.get(latestActualYear)?.total : null;
+    const nextPredVal = nextForecastYear !== undefined ? grouped.forecast.get(nextForecastYear)?.total : null;
+    const lastPredYear = forecastYears[forecastYears.length - 1];
+
+    setText("prKpiActual", latestActVal !== null && latestActVal !== undefined ? `${formatNumber(latestActVal, 0)} ${unit}` : "-");
+    setText("prKpiActualSub", latestActualYear !== undefined ? `Realisasi tahun ${latestActualYear}` : "Data aktual belum tersedia");
+
+    setText("prKpiNext", nextPredVal !== null && nextPredVal !== undefined ? `${formatNumber(nextPredVal, 0)} ${unit}` : "-");
+    setText("prKpiNextSub", nextForecastYear !== undefined ? `Proyeksi model tahun ${nextForecastYear}` : "Proyeksi belum tersedia");
+
+    if (latestActVal && nextPredVal && hasSameCoverage(grouped.actual.get(latestActualYear)?.series || new Set(), grouped.forecast.get(nextForecastYear)?.series || new Set())) {
+        const pct = ((nextPredVal - latestActVal) / latestActVal) * 100;
+        const sign = pct > 0 ? "+" : "";
+        setText("prKpiDelta", `${sign}${pct.toFixed(2).replace(".", ",")}%`);
+        setText("prKpiDeltaSub", `${latestActualYear} ke ${nextForecastYear} (${forecastSeries.size} seri)`);
+    } else {
+        setText("prKpiDelta", "0,00%");
+        setText("prKpiDeltaSub", lastPredYear ? `Horizon s.d. tahun ${lastPredYear}` : "Cakupan seri sebanding");
+    }
+
+    setText("prKpiScope", `${forecastSeries.size} Seri`);
+    setText("prKpiScopeSub", `Periode ${periods} (${rows.length} baris)`);
+
     renderForecastRisk(points, unit);
 }
 
@@ -1889,72 +1950,105 @@ function renderForecastRisk(points, unit = "") {
         .filter(year => lastActualYear !== undefined && year > lastActualYear)
         .sort((a, b) => a - b);
     const nextForecastYear = forecastYears[0];
-    let productionLevel = "Data terbatas";
+
+    let productionLevel = "Stabil";
     let productionReason = "Belum tersedia pasangan periode aktual dan prediksi yang dapat dibandingkan.";
-    let productionClass = "forecast-risk-muted";
+    let pillClass = "stable";
+    let modelWarnClass = "";
+
     if (lastActualYear !== undefined && nextForecastYear !== undefined) {
         const actualBySeries = new Map();
         const forecastBySeries = new Map();
         points.forEach(point => {
             if (point.year === lastActualYear && point.kind === "actual") {
                 actualBySeries.set(point.seriesKey, (actualBySeries.get(point.seriesKey) || 0) + point.value);
-            } else if (point.year === nextForecastYear && point.kind === "forecast") {
+            }
+            if (point.year === nextForecastYear && point.kind === "forecast") {
                 forecastBySeries.set(point.seriesKey, (forecastBySeries.get(point.seriesKey) || 0) + point.value);
             }
         });
-        const comparableSeries = [...actualBySeries.keys()].filter(key => forecastBySeries.has(key));
-        if (comparableSeries.length) {
-            const actualValue = comparableSeries.reduce((sum, key) => sum + actualBySeries.get(key), 0);
-            const forecastValue = comparableSeries.reduce((sum, key) => sum + forecastBySeries.get(key), 0);
-            const percentage = actualValue !== 0 ? ((forecastValue - actualValue) / Math.abs(actualValue)) * 100 : null;
-            const displayedChange = percentage === null ? null : Number(percentage.toFixed(2));
-            const formattedChange = displayedChange === null ? "" : `${displayedChange > 0 ? "+" : ""}${formatNumber(displayedChange, 2)}%`;
-            const seriesNote = ` pada ${comparableSeries.length} seri dengan cakupan data sebanding`;
-            if (displayedChange !== null && displayedChange < 0) {
-                productionLevel = "Waspada penurunan";
-                productionClass = "forecast-risk-warning";
-                productionReason = `Prediksi ${nextForecastYear} turun ${formatNumber(Math.abs(displayedChange), 2)}% dibanding aktual ${lastActualYear}${seriesNote} (${formatNumber(actualValue)} menjadi ${formatNumber(forecastValue)} ${unit}).`;
-            } else if (displayedChange !== null && displayedChange > 0) {
+
+        const comparableKeys = [...forecastBySeries.keys()].filter(k => actualBySeries.has(k));
+        if (comparableKeys.length) {
+            const actualSum = comparableKeys.reduce((acc, k) => acc + actualBySeries.get(k), 0);
+            const forecastSum = comparableKeys.reduce((acc, k) => acc + forecastBySeries.get(k), 0);
+            const pct = actualSum ? ((forecastSum - actualSum) / actualSum) * 100 : 0;
+            const roundedPct = Math.abs(pct) < 0.005 ? 0 : pct;
+            const pctText = `${roundedPct > 0 ? "+" : ""}${roundedPct.toFixed(2).replace(".", ",")}%`;
+
+            if (roundedPct <= -5) {
+                productionLevel = "Perlu Perhatian";
+                pillClass = "warn";
+                modelWarnClass = "warn";
+            } else if (roundedPct >= 5) {
                 productionLevel = "Meningkat";
-                productionClass = "forecast-risk-positive";
-                productionReason = `Prediksi ${nextForecastYear} naik ${formattedChange} dibanding aktual ${lastActualYear}${seriesNote}; ini hanya perubahan produksi model.`;
-            } else if (displayedChange === 0) {
-                productionLevel = "Stabil";
-                productionClass = "forecast-risk-neutral";
-                productionReason = `Perubahan produksi model dibulatkan 0,00% dibanding aktual ${lastActualYear}${seriesNote} (${formatNumber(actualValue)} menjadi ${formatNumber(forecastValue)} ${unit}).`;
+                pillClass = "safe";
             } else {
-                productionReason = `Perubahan ${nextForecastYear} terhadap aktual ${lastActualYear} tidak dapat dihitung karena nilai aktual nol.`;
+                productionLevel = "Stabil";
+                pillClass = "stable";
             }
+
+            productionReason = `Perubahan produksi model dibulatkan <strong>${pctText}</strong> dibanding aktual ${lastActualYear} pada <strong>${comparableKeys.length} seri</strong> dengan cakupan data sebanding (${formatNumber(actualSum, 2)} menjadi ${formatNumber(forecastSum, 2)} ${escapeHTML(unit)}).`;
         }
     }
 
-    let weatherLevel = "Memuat";
-    let weatherReason = "Mengambil status EWS cuaca BMKG.";
-    let weatherClass = "forecast-risk-muted";
-    if (!forecastWeatherState?.loading) {
-        if (forecastWeatherState?.data) {
-            const status = String(forecastWeatherState.data.status || "TIDAK TERSEDIA").toUpperCase();
-            weatherLevel = status;
-            weatherReason = forecastWeatherState.data.pesan || "Pesan EWS cuaca BMKG tidak tersedia.";
-            weatherClass = status === "BAHAYA" ? "forecast-risk-danger" : status === "WASPADA" ? "forecast-risk-warning" : status === "AMAN" ? "forecast-risk-positive" : "forecast-risk-muted";
-        } else {
-            weatherLevel = "Tidak tersedia";
-            weatherReason = `EWS cuaca BMKG tidak dapat dimuat: ${forecastWeatherState?.error || "alasan tidak tersedia"}`;
+    let weatherBadge = "MEMUAT";
+    let weatherPillCls = "stable";
+    let weatherIcoCls = "";
+    let weatherMsg = "Memuat status cuaca dari BMKG...";
+
+    if (forecastWeatherState && !forecastWeatherState.loading) {
+        if (forecastWeatherState.error) {
+            weatherBadge = "TERBATAS";
+            weatherPillCls = "warn";
+            weatherIcoCls = "warn";
+            weatherMsg = forecastWeatherState.error;
+        } else if (forecastWeatherState.data) {
+            const st = String(forecastWeatherState.data.status || "AMAN").toUpperCase();
+            weatherBadge = st;
+            weatherMsg = forecastWeatherState.data.pesan || "Kondisi cuaca relatif aman.";
+            if (st === "BAHAYA") {
+                weatherPillCls = "danger";
+                weatherIcoCls = "danger";
+            } else if (st === "WASPADA") {
+                weatherPillCls = "warn";
+                weatherIcoCls = "warn";
+            } else {
+                weatherPillCls = "safe";
+                weatherIcoCls = "safe";
+            }
         }
     }
 
     container.innerHTML = `
-        <ul class="forecast-risk-points">
-            <li class="forecast-risk-point">
-                <div class="forecast-risk-heading"><strong>Perubahan produksi model</strong><span class="forecast-risk-badge ${productionClass}">${escapeHTML(productionLevel)}</span></div>
-                <small>${escapeHTML(productionReason)}</small>
-            </li>
-            <li class="forecast-risk-point">
-                <div class="forecast-risk-heading"><strong>EWS cuaca BMKG</strong><span class="forecast-risk-badge ${weatherClass}">${escapeHTML(weatherLevel)}</span></div>
-                <small>${escapeHTML(weatherReason)}</small>
-            </li>
-        </ul>
-        <p class="forecast-risk-footnote">Penurunan produksi adalah sinyal perubahan hasil model, bukan klaim kekeringan, gagal panen, atau hama. Status cuaca berasal terpisah dari EWS BMKG.</p>
+        <div class="pr-risk-stack">
+            <div class="pr-risk-box">
+                <div class="pr-risk-box-top">
+                    <div class="pr-risk-box-title">
+                        <span class="pr-risk-ico model ${modelWarnClass}"><i class="fa-solid fa-chart-line"></i></span>
+                        <strong>Perubahan produksi model</strong>
+                    </div>
+                    <span class="pr-risk-pill ${pillClass}">${escapeHTML(productionLevel)}</span>
+                </div>
+                <p class="pr-risk-box-desc">${productionReason}</p>
+            </div>
+
+            <div class="pr-risk-box">
+                <div class="pr-risk-box-top">
+                    <div class="pr-risk-box-title">
+                        <span class="pr-risk-ico weather ${weatherIcoCls}"><i class="fa-solid fa-cloud-sun"></i></span>
+                        <strong>EWS cuaca BMKG</strong>
+                    </div>
+                    <span class="pr-risk-pill ${weatherPillCls}">${escapeHTML(weatherBadge)}</span>
+                </div>
+                <p class="pr-risk-box-desc">${escapeHTML(weatherMsg)}</p>
+            </div>
+
+            <div class="pr-risk-disclaimer">
+                <i class="fa-solid fa-circle-info"></i>
+                <span>Penurunan produksi adalah sinyal perubahan hasil model, bukan klaim kekeringan, gagal panen, atau hama. Status cuaca berasal terpisah dari EWS BMKG.</span>
+            </div>
+        </div>
     `;
 }
 
@@ -2367,10 +2461,82 @@ async function loadWeatherWarning(kode) {
     if (!kode) return;
     try {
         const response = await apiFetch(`/api/v1/ews-cuaca/${encodeURIComponent(kode)}`);
-        setText("weatherWarningStatus", response.status);
+        const status = String(response.status || "AMAN").toUpperCase();
+        setText("weatherWarningStatus", status);
         setText("weatherWarningMessage", response.pesan);
+
         const container = document.getElementById("weatherRiskList");
-        if (container) container.innerHTML = `<div class="risk-item"><strong>${escapeHTML(response.status)}</strong><span>${escapeHTML(response.pesan)}</span></div>`;
+        if (!container) return;
+
+        const themes = {
+            AMAN: { color: "#15803d", bg: "#f0fdf4", border: "#bbf7d0", icon: "fa-shield-halved", title: "Kondisi Relatif Aman" },
+            WASPADA: { color: "#b45309", bg: "#fffbeb", border: "#fde68a", icon: "fa-triangle-exclamation", title: "Perlu Kewaspadaan" },
+            BAHAYA: { color: "#dc2626", bg: "#fef2f2", border: "#fecaca", icon: "fa-circle-exclamation", title: "Perlu Perhatian Tinggi" }
+        };
+        const t = themes[status] || themes.AMAN;
+        const p = response.parameter || {};
+        const hujan = Number(p.curah_hujan || 0);
+        const lembap = Number(p.kelembapan || 0);
+        const suhu = Number(p.suhu || 0);
+
+        const hujanWarn = hujan > 10;
+        const lembapWarn = lembap > 85;
+        const suhuWarn = suhu > 34;
+
+        container.innerHTML = `
+            <div class="cw-risk-panel" style="--ews-color:${t.color}; --ews-bg:${t.bg}; --ews-border:${t.border};">
+                <div class="cw-risk-banner">
+                    <div class="cw-risk-main">
+                        <div class="cw-risk-icon">
+                            <i class="fa-solid ${t.icon}"></i>
+                        </div>
+                        <div>
+                            <div class="cw-risk-title-row">
+                                <span class="cw-risk-pill">${escapeHTML(status)}</span>
+                                <span class="cw-risk-heading">${escapeHTML(t.title)}</span>
+                            </div>
+                            <p class="cw-risk-desc">${escapeHTML(response.pesan || "Kondisi cuaca relatif aman untuk aktivitas pertanian.")}</p>
+                        </div>
+                    </div>
+                    ${response.waktu ? `<span class="cw-risk-time"><i class="fa-regular fa-clock"></i> ${escapeHTML(response.waktu)} WIB</span>` : ""}
+                </div>
+
+                <div class="cw-risk-metrics">
+                    <div class="cw-metric-box">
+                        <div class="cw-metric-left">
+                            <span class="cw-metric-ico"><i class="fa-solid fa-cloud-rain"></i></span>
+                            <div>
+                                <span class="cw-metric-label">Curah Hujan</span>
+                                <span class="cw-metric-val">${hujan.toLocaleString("id-ID")} mm</span>
+                            </div>
+                        </div>
+                        <span class="cw-metric-tag ${hujanWarn ? "warn" : ""}">${hujanWarn ? "Tinggi" : "Normal"}</span>
+                    </div>
+
+                    <div class="cw-metric-box">
+                        <div class="cw-metric-left">
+                            <span class="cw-metric-ico"><i class="fa-solid fa-droplet"></i></span>
+                            <div>
+                                <span class="cw-metric-label">Kelembapan Udara</span>
+                                <span class="cw-metric-val">${lembap.toLocaleString("id-ID")}%</span>
+                            </div>
+                        </div>
+                        <span class="cw-metric-tag ${lembapWarn ? "warn" : ""}">${lembapWarn ? "Tinggi" : "Optimal"}</span>
+                    </div>
+
+                    <div class="cw-metric-box">
+                        <div class="cw-metric-left">
+                            <span class="cw-metric-ico"><i class="fa-solid fa-temperature-half"></i></span>
+                            <div>
+                                <span class="cw-metric-label">Suhu Udara</span>
+                                <span class="cw-metric-val">${suhu.toLocaleString("id-ID")}?C</span>
+                            </div>
+                        </div>
+                        <span class="cw-metric-tag ${suhuWarn ? "warn" : ""}">${suhuWarn ? "Panas" : "Normal"}</span>
+                    </div>
+                </div>
+            </div>
+        `;
     } catch (error) {}
 }
 
@@ -2411,11 +2577,83 @@ function renderModelTable(id, files) {
     table.innerHTML = files.map(file => `<tr><td>${escapeHTML(file.nama)}</td><td>${escapeHTML(file.jenis || "—")}</td><td>${formatNumber(file.ukuran_kb, 1)} KB</td><td>${downloadButton(file)}</td></tr>`).join("");
 }
 
+let ALL_DC_REPORTS = [];
+let CURRENT_DC_SECTOR = "";
+
+function setDcReportFilter(btn, sector) {
+    CURRENT_DC_SECTOR = sector || "";
+    document.querySelectorAll("#dcReportPills .dc-pill").forEach(el => el.classList.remove("active"));
+    if (btn) btn.classList.add("active");
+    filterDcReportList();
+}
+
+function filterDcReportList() {
+    const q = (document.getElementById("dcReportSearch")?.value || "").trim().toLowerCase();
+    const filtered = ALL_DC_REPORTS.filter(file => {
+        const nama = String(file.nama || "");
+        const jenis = String(file.jenis || "");
+        const fullText = (nama + " " + jenis).toLowerCase();
+        if (CURRENT_DC_SECTOR && !fullText.includes(CURRENT_DC_SECTOR.toLowerCase())) return false;
+        if (q && !fullText.includes(q)) return false;
+        return true;
+    });
+    renderReportGridItems(filtered);
+}
+
 function renderReportList(files) {
+    ALL_DC_REPORTS = Array.isArray(files) ? files : [];
+    const subEl = document.getElementById("dcReportSubtitle");
+    if (subEl) {
+        subEl.textContent = `${ALL_DC_REPORTS.length} berkas CSV hasil klasterisasi, evaluasi model, dan prediksi tersedia`;
+    }
+    filterDcReportList();
+}
+
+function renderReportGridItems(files) {
     const container = document.getElementById("daftarLaporan");
     if (!container) return;
-    if (!files.length) { container.innerHTML = "<p>Belum ada laporan CSV.</p>"; return; }
-    container.innerHTML = files.map(file => `<div class="report-item"><div><strong>${escapeHTML(file.nama)}</strong><p>${escapeHTML(file.jenis || "")} · ${formatNumber(file.ukuran_kb, 1)} KB</p></div>${downloadButton(file)}</div>`).join("");
+    if (!files.length) {
+        container.innerHTML = `<p style="grid-column: 1 / -1; color: #64748b; font-size: 13px; padding: 12px 0;">Tidak ada berkas laporan CSV yang sesuai filter.</p>`;
+        return;
+    }
+
+    container.innerHTML = files.map(file => {
+        const nama = String(file.nama || "");
+        const jenis = String(file.jenis || "");
+        const low = (nama + " " + jenis).toLowerCase();
+
+        let sectorLabel = "Hortikultura";
+        let badgeCls = "";
+        if (low.includes("biofarmaka")) {
+            sectorLabel = "Biofarmaka";
+            badgeCls = "bio";
+        } else if (low.includes("pangan")) {
+            sectorLabel = "Tanaman Pangan";
+            badgeCls = "pangan";
+        }
+
+        const taskLabel = jenis.replace(/hortikultura|biofarmaka|tanaman pangan/gi, "").trim() || "Laporan CSV";
+
+        return `
+            <div class="dc-report-card">
+                <div class="dc-report-left">
+                    <span class="dc-file-icon"><i class="fa-solid fa-file-csv"></i></span>
+                    <div class="dc-file-info">
+                        <span class="dc-file-name" title="${escapeHTML(nama)}">${escapeHTML(nama)}</span>
+                        <div class="dc-file-meta">
+                            <span class="dc-sector-badge ${badgeCls}">${escapeHTML(sectorLabel)}</span>
+                            <span>${escapeHTML(taskLabel)}</span>
+                            <span>|</span>
+                            <span>${formatNumber(file.ukuran_kb, 1)} KB</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="dc-report-action">
+                    ${downloadButton(file)}
+                </div>
+            </div>
+        `;
+    }).join("");
 }
 
 function downloadDataCenter(endpoint) {

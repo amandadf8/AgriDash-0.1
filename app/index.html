@@ -804,57 +804,109 @@
         <section id="prediksi" class="page">
             <div class="page-title">
                 <div>
-                    <h1>Prediksi & Early Warning System</h1>
-                    <p>Prediksi produksi dan peringatan risiko pertanian.</p>
+                    <h1>Prediksi &amp; Early Warning System</h1>
+                    <p>Proyeksi produksi komoditas pertanian berbasis model deret waktu dan pemantauan risiko cuaca BMKG.</p>
                 </div>
                 <button class="green-button" onclick="loadForecasting()">
                     <i class="fa-solid fa-rotate"></i> Perbarui Prediksi
                 </button>
             </div>
 
-            <div class="filter-card forecast-filter-card">
-                <select id="forecastKategori" aria-label="Kategori pertanian">
-                    <option value="tanaman_pangan">Tanaman Pangan</option>
-                    <option value="biofarmaka">Biofarmaka</option>
-                    <option value="hortikultura">Hortikultura</option>
-                </select>
-                <select id="forecastKecamatan" aria-label="Wilayah prediksi">
-                    <option value="kabupaten">Kabupaten Kediri</option>
-                </select>
-                <select id="forecastKomoditas" aria-label="Komoditas prediksi">
-                    <option value="">Semua Komoditas</option>
-                </select>
+            <!-- Filter Bar -->
+            <div class="card pr-filter-bar">
+                <div class="pr-filter-group">
+                    <div class="pr-field">
+                        <label for="forecastKategori">Sektor Komoditas</label>
+                        <select id="forecastKategori" aria-label="Kategori pertanian">
+                            <option value="tanaman_pangan">Tanaman Pangan</option>
+                            <option value="biofarmaka">Biofarmaka</option>
+                            <option value="hortikultura">Hortikultura</option>
+                        </select>
+                    </div>
+                    <div class="pr-field">
+                        <label for="forecastKecamatan">Cakupan Wilayah</label>
+                        <select id="forecastKecamatan" aria-label="Wilayah prediksi">
+                            <option value="kabupaten">Kabupaten Kediri</option>
+                        </select>
+                    </div>
+                    <div class="pr-field">
+                        <label for="forecastKomoditas">Komoditas</label>
+                        <select id="forecastKomoditas" aria-label="Komoditas prediksi">
+                            <option value="">Semua Komoditas</option>
+                        </select>
+                    </div>
+                </div>
             </div>
 
-            <div class="forecast-main-grid">
-                <div class="card forecast-chart-card">
-                    <div class="card-header">
+            <!-- 4 KPI Summary Cards -->
+            <div class="pr-kpi-grid" id="forecastKpiGrid">
+                <div class="pr-kpi-card">
+                    <div class="pr-kpi-head">
+                        <span class="pr-kpi-label">Aktual Terakhir</span>
+                        <span class="pr-kpi-ico pr-ico-green"><i class="fa-solid fa-seedling"></i></span>
+                    </div>
+                    <div class="pr-kpi-val" id="prKpiActual">-</div>
+                    <div class="pr-kpi-foot" id="prKpiActualSub">Memuat data historis...</div>
+                </div>
+
+                <div class="pr-kpi-card">
+                    <div class="pr-kpi-head">
+                        <span class="pr-kpi-label">Proyeksi Tahun Berikutnya</span>
+                        <span class="pr-kpi-ico pr-ico-amber"><i class="fa-solid fa-chart-line"></i></span>
+                    </div>
+                    <div class="pr-kpi-val" id="prKpiNext">-</div>
+                    <div class="pr-kpi-foot" id="prKpiNextSub">Memuat proyeksi model...</div>
+                </div>
+
+                <div class="pr-kpi-card">
+                    <div class="pr-kpi-head">
+                        <span class="pr-kpi-label">Perubahan Proyeksi</span>
+                        <span class="pr-kpi-ico pr-ico-teal"><i class="fa-solid fa-arrow-trend-up"></i></span>
+                    </div>
+                    <div class="pr-kpi-val" id="prKpiDelta">-</div>
+                    <div class="pr-kpi-foot" id="prKpiDeltaSub">Perbandingan seri sebanding</div>
+                </div>
+
+                <div class="pr-kpi-card">
+                    <div class="pr-kpi-head">
+                        <span class="pr-kpi-label">Cakupan Model &amp; Horizon</span>
+                        <span class="pr-kpi-ico pr-ico-slate"><i class="fa-solid fa-layer-group"></i></span>
+                    </div>
+                    <div class="pr-kpi-val" id="prKpiScope">-</div>
+                    <div class="pr-kpi-foot" id="prKpiScopeSub">Rentang periode pengamatan</div>
+                </div>
+            </div>
+
+            <!-- Main Grid: Grafik + Panel Risiko -->
+            <div class="forecast-main-grid pr-main-grid">
+                <div class="card forecast-chart-card pr-chart-card">
+                    <div class="pr-card-head">
                         <div>
                             <h3>Forecasting Produksi</h3>
-                            <small>Data aktual dan prediksi dari model yang tersedia</small>
+                            <p id="prChartSubtitle">Data aktual historis dan proyeksi model deret waktu</p>
                         </div>
+                        <span class="pr-zoom-badge" id="prScaleBadge">Skala Adaptif</span>
                     </div>
-                    <div class="chart-container forecasting-chart-container">
+                    <div class="chart-container forecasting-chart-container pr-canvas-wrap">
                         <canvas id="forecastingChart"></canvas>
                     </div>
-                    <div id="forecastingSummary">
+                    <div id="forecastingSummary" class="pr-chart-foot">
                         <p>Memuat hasil forecasting...</p>
                     </div>
                 </div>
 
-                <div class="card forecast-risk-card">
-                    <div class="card-header">
+                <div class="card forecast-risk-card pr-risk-card">
+                    <div class="pr-card-head">
                         <div>
-                            <h3>⚠️ Indikator Risiko</h3>
-                            <small>Perubahan produksi model dan EWS cuaca BMKG ditampilkan terpisah</small>
+                            <h3><i class="fa-solid fa-triangle-exclamation" style="color:#d97706; margin-right:6px;"></i>Indikator Risiko</h3>
+                            <p>Sinyal proyeksi produksi dan EWS cuaca BMKG ditampilkan terpisah</p>
                         </div>
                     </div>
-                    <div id="riskList">
+                    <div id="riskList" class="pr-risk-body">
                         <p>Memuat informasi risiko...</p>
                     </div>
                 </div>
             </div>
-
         </section>
 
         <!-- KETAHANAN PANGAN -->
@@ -1086,9 +1138,24 @@
                 </div>
             </div>
 
-            <div class="card" style="margin-top:20px;">
-                <div class="card-header"><h3>Laporan CSV</h3></div>
-                <div id="daftarLaporan">
+            <div class="card dc-report-section" style="margin-top:20px;">
+                <div class="dc-report-head">
+                    <div>
+                        <h3>Laporan CSV Hasil Pemodelan</h3>
+                        <p id="dcReportSubtitle">Unduh berkas hasil klasterisasi, evaluasi model, dan prediksi komoditas</p>
+                    </div>
+                    <div class="dc-report-controls">
+                        <div class="dc-pill-group" id="dcReportPills">
+                            <button type="button" class="dc-pill active" onclick="setDcReportFilter(this, '')">Semua</button>
+                            <button type="button" class="dc-pill" onclick="setDcReportFilter(this, 'Hortikultura')">Hortikultura</button>
+                            <button type="button" class="dc-pill" onclick="setDcReportFilter(this, 'Biofarmaka')">Biofarmaka</button>
+                            <button type="button" class="dc-pill" onclick="setDcReportFilter(this, 'Tanaman Pangan')">Pangan</button>
+                        </div>
+                        <input type="text" id="dcReportSearch" placeholder="Cari berkas CSV..."
+                               oninput="filterDcReportList()" class="dc-report-search">
+                    </div>
+                </div>
+                <div id="daftarLaporan" class="dc-report-grid">
                     <p>Memuat daftar laporan...</p>
                 </div>
             </div>
