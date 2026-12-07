@@ -1,76 +1,279 @@
-# AgriDash API
 
-**Version:** 0.1.0  
-**Project:** AgriDash  
-**Repository:** [AgriDash-0.1](https://github.com/zarahrnw/AgriDash-0.1)
+# AgriDash
 
-AgriDash merupakan sistem informasi pertanian dan ketahanan pangan untuk Kabupaten Kediri yang dikembangkan sebagai bagian dari program hilirisasi SINERGI. Sistem ini dirancang untuk membantu Dinas Ketahanan Pangan dan Pertanian (DKPP/Dispertabun) dalam memantau produksi pertanian, harga pangan, kondisi cuaca, serta ketahanan pangan secara terintegrasi.
+### Agricultural Analytics & Food Security Intelligence Platform
 
-AgriDash menyediakan dukungan analisis data, pemodelan prediktif, dan sistem peringatan dini (*Early Warning System*) untuk mendukung proses pemantauan dan pengambilan keputusan berbasis data.
+![Version](https://img.shields.io/badge/Version-0.1.0-2e7d32)
+![Python](https://img.shields.io/badge/Python-3.11-3776ab)
+![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688)
+![Status](https://img.shields.io/badge/Status-Active_Development-15803d)
 
-## Fitur Utama
+**AgriDash** (`AgriDash-0.1`) merupakan platform analitik pertanian dan ketahanan pangan berbasis data untuk Kabupaten Kediri. Sistem ini mengintegrasikan analisis produksi komoditas, informasi harga pangan, prakiraan cuaca, pemodelan machine learning, serta sistem peringatan dini agroklimat.
 
-1. **Dashboard Eksekutif** — Menampilkan indikator kinerja utama (KPI), peringatan, tren, dan *insight* terkait sektor pertanian dan ketahanan pangan.
-2. **Monitoring Wilayah** — Menyajikan data produksi, luas panen, dan produktivitas pertanian berdasarkan kecamatan.
-3. **Monitoring Harga Pangan** — Mengintegrasikan API Badan Pangan Nasional (Bapanas) untuk memperoleh informasi harga pangan wilayah Jawa Timur.
-4. **Informasi Cuaca dan Risiko** — Mengintegrasikan data cuaca dari API BMKG secara *real-time* serta menyediakan analisis risiko pertanian.
-5. **Prediksi dan Early Warning System** — Menyediakan layanan simulasi prediksi produksi dan informasi peringatan dini.
-6. **Analitik Machine Learning** — Menerapkan K-Means, Agglomerative Clustering, PCA (*Principal Component Analysis*), *Forecasting*, dan rekomendasi komoditas.
-7. **Monitoring Ketahanan Pangan** — Mendukung pemantauan indeks dan status ketahanan pangan.
-8. **Data Center** — Menyediakan fitur unggah data CSV/Excel dengan autentikasi berbasis JWT.
+AgriDash dikembangkan sebagai bagian dari program hilirisasi **SINERGI** untuk mendukung pengambilan keputusan berbasis data pada sektor pertanian dan ketahanan pangan.
 
-## Tech Stack
+Platform ini dirancang untuk membantu pemangku kepentingan, termasuk Dinas Ketahanan Pangan dan Pertanian Kabupaten Kediri, dalam memahami kondisi wilayah, mengidentifikasi pola produksi, dan memperoleh informasi strategis secara terpadu.
 
-| Komponen | Teknologi |
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Key Features](#key-features)
+- [Machine Learning & Analytics](#machine-learning--analytics)
+- [Technology Stack](#technology-stack)
+- [System Architecture](#system-architecture)
+- [Project Structure](#project-structure)
+- [Data Sources](#data-sources)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Running the Application](#running-the-application)
+- [API Documentation](#api-documentation)
+- [Testing](#testing)
+- [Team](#team)
+
+---
+
+## Overview
+
+AgriDash menyediakan pendekatan analitik terintegrasi melalui beberapa komponen utama:
+
+- Analisis produksi pertanian berdasarkan wilayah dan sektor komoditas.
+- Penyajian informasi harga pangan tingkat konsumen.
+- Integrasi prakiraan cuaca dan evaluasi risiko agroklimat.
+- Analisis pola wilayah menggunakan machine learning.
+- Prakiraan produksi berbasis time series.
+- Penyajian hasil analisis melalui dashboard interaktif.
+
+Sistem mencakup tiga sektor komoditas utama:
+
+| Sektor | Fokus Analisis |
 |---|---|
-| Backend | FastAPI, Python 3.11 |
-| Database | Supabase (PostgreSQL) |
+| Tanaman Pangan | Produksi, luas panen, dan produktivitas |
+| Hortikultura | Distribusi dan karakteristik produksi komoditas |
+| Biofarmaka | Analisis produksi dan potensi wilayah |
+
+---
+
+## Key Features
+
+### 1. Executive Dashboard
+
+Menyajikan ringkasan indikator utama pertanian dan ketahanan pangan Kabupaten Kediri, termasuk informasi produksi, tren komoditas, kondisi cuaca, serta insight analitik.
+
+### 2. Regional Agricultural Analytics
+
+Menyediakan analisis distribusi produksi, luas panen, dan produktivitas komoditas berdasarkan wilayah kecamatan.
+
+### 3. Food Price Information
+
+Mengintegrasikan data harga pangan tingkat konsumen secara langsung dari **Siskaperbapo Jawa Timur** untuk wilayah Kabupaten Kediri.
+
+Data harga mencakup pemantauan dari:
+
+- Pasar Pamenang
+- Pasar Gringging
+- Pasar Ngadiluwih
+
+Fitur ini mendukung perbandingan harga antarperiode, penyaringan kategori komoditas, dan visualisasi perubahan harga.
+
+Pengambilan data dilakukan melalui sumber Siskaperbapo tanpa memerlukan API key berbayar dari Bapanas atau API Indonesia.
+
+### 4. Weather & Agroclimate Information
+
+Terintegrasi dengan layanan prakiraan cuaca publik BMKG untuk memperoleh informasi cuaca berdasarkan wilayah desa/kelurahan.
+
+Informasi cuaca digunakan untuk mendukung evaluasi kondisi agroklimat, termasuk:
+
+- Curah hujan
+- Suhu udara
+- Kelembapan udara
+- Prakiraan cuaca berkala
+
+### 5. Early Warning System
+
+Menyajikan informasi risiko cuaca pertanian berdasarkan parameter prakiraan BMKG.
+
+Sistem membantu pengguna memahami potensi kondisi cuaca yang perlu diperhatikan dalam aktivitas pertanian.
+
+### 6. Machine Learning Analytics
+
+Menyediakan analisis berbasis machine learning untuk sektor Tanaman Pangan, Hortikultura, dan Biofarmaka.
+
+Metode yang digunakan meliputi:
+
+- K-Means Clustering
+- Principal Component Analysis (PCA)
+- Exponential Smoothing (ETS) Forecasting
+
+Hasil analisis disajikan dalam bentuk visualisasi, ringkasan evaluasi, dan file hasil pemodelan.
+
+### 7. Data Center & Reporting
+
+Menyediakan akses terpusat terhadap dataset dan hasil analisis, termasuk:
+
+- Dataset sektoral
+- Hasil clustering
+- Hasil PCA
+- Hasil forecasting
+- File CSV siap unduh
+- Pelaporan hasil analitik
+
+### 8. Authentication & Access Control
+
+Sistem menggunakan autentikasi berbasis JWT dan pengaturan akses berdasarkan peran.
+
+Role yang tersedia:
+
+| Role | Access |
+|---|---|
+| `super_admin` | Akses administratif dan pengelolaan data |
+| `viewer` | Akses untuk melihat informasi dan hasil analisis |
+
+### 9. Audit Trail
+
+Mencatat aktivitas pengguna yang relevan untuk mendukung transparansi, pelacakan aktivitas, dan pengelolaan sistem.
+
+### 10. Data Caching
+
+Menggunakan mekanisme cache dengan **Time-to-Live (TTL) 600 detik** untuk membantu mengurangi permintaan berulang terhadap sumber data eksternal.
+
+---
+
+## Machine Learning & Analytics
+
+AgriDash mengintegrasikan beberapa pendekatan analitik untuk mendukung eksplorasi dan pemahaman data pertanian.
+
+| Method | Purpose |
+|---|---|
+| K-Means Clustering | Mengelompokkan wilayah berdasarkan karakteristik indikator pertanian |
+| PCA | Mereduksi dimensi data dan membantu eksplorasi pola multivariat |
+| ETS Forecasting | Menghasilkan proyeksi data deret waktu berdasarkan pola historis |
+
+### Model Artifacts
+
+Sistem memanfaatkan artefak pemodelan yang telah disiapkan, seperti:
+
+- Serialized model bundle (`.pkl`)
+- Dataset hasil preprocessing
+- Hasil analisis dalam format CSV
+- File prediksi dan evaluasi model
+
+Artefak tersebut digunakan oleh backend untuk menyajikan hasil analitik kepada frontend.
+
+---
+
+## Technology Stack
+
+| Component | Technology |
+|---|---|
+| Backend | Python 3.11, FastAPI, Uvicorn |
+| Frontend | HTML5, CSS3, Vanilla JavaScript |
+| Data Visualization | Chart.js |
+| Database | PostgreSQL / Supabase |
 | ORM | SQLAlchemy |
 | Authentication | OAuth2, JWT |
-| Password Hashing | Passlib, Bcrypt |
+| Password Security | Passlib / Bcrypt |
 | Data Processing | Pandas, NumPy |
-| Machine Learning | Scikit-learn, StandardScaler, PCA |
-| External API | BMKG, API Indonesia |
-| Testing Framework | Pytest |
-| Testing Database | SQLite (In-Memory) |
+| Machine Learning | Scikit-learn |
+| Time Series | Statsmodels |
+| HTTP Client | Requests |
+| Caching | In-memory TTL Cache |
+| Testing | Pytest, FastAPI TestClient |
 
-## Struktur Folder
+---
+
+## System Architecture
+
+AgriDash menggunakan arsitektur berbasis FastAPI yang mengintegrasikan backend API dan frontend web dalam satu server aplikasi.
+
+```text
++--------------------------------------------------+
+|                   Data Sources                   |
+|                                                  |
+|  BPS / DKPP       Siskaperbapo Jatim            |
+|  BMKG             Local CSV & Model Bundles      |
++-------------------------+------------------------+
+                          |
+                          v
++--------------------------------------------------+
+|                Data Processing                   |
+|                                                  |
+|  Data Preparation | Preprocessing | ML Models    |
+|  K-Means          | PCA            | ETS          |
++-------------------------+------------------------+
+                          |
+                          v
++--------------------------------------------------+
+|                 FastAPI Backend                  |
+|                                                  |
+|  REST API | Authentication | RBAC               |
+|  Audit Trail | Cache | Data & Model Services     |
++-------------------------+------------------------+
+                          |
+                          v
++--------------------------------------------------+
+|                  Frontend                        |
+|                                                  |
+|  app/index.html | app/script.js | app/style.css  |
+|                                                  |
+|  Dashboard | Charts | Data Center | Reporting    |
++--------------------------------------------------+
+```
+
+---
+
+## Project Structure
 
 ```text
 AgriDash-0.1/
-├── api/            # Backend API dan endpoint (main.py)
-├── app/            # Frontend dan antarmuka pengguna
-├── data/           # Dataset raw, derived, dan external
-├── docs/           # Dokumentasi proyek
-├── lib/            # Shared library
-├── models/         # Model machine learning dan konfigurasi
-├── notebooks/      # Eksplorasi data dan eksperimen model
-├── output/         # Hasil pemodelan ML (clustering, PCA, dll.)
-├── outputs/        # Laporan analisis
-├── public/         # Aset statis frontend
-├── src/            # Pipeline ETL, ML, dan utilitas bersama
-└── tests/          # Unit test dan integration test (Pytest)
+├── api/                 # FastAPI application and API modules
+├── app/                 # Frontend application
+│   ├── index.html       # Main dashboard interface
+│   ├── script.js        # Frontend logic
+│   └── style.css        # UI styling
+├── data/                # Raw, cleaned, and model-ready datasets
+├── docs/                # Technical documentation
+├── lib/                 # Shared utilities and helpers
+├── models/              # Serialized model bundles and parameters
+├── notebooks/            # EDA and modeling experiments
+├── output/               # Modeling outputs and evaluation results
+├── outputs/              # Analytical reports and summaries
+├── public/                # Static assets
+├── src/                   # ETL, preprocessing, and ML pipelines
+├── tests/                 # Unit and integration tests
+├── requirements.txt       # Python dependencies
+└── README.md              # Project documentation
 ```
 
-## Pembagian Tugas Tim
+---
 
-| Role | Penanggung Jawab | Fokus Pengembangan |
-|---|---|---|
-| Data Engineer | Zarah | `data/`, `src/etl/` |
-| ML Engineer | Zerlina | `models/`, `src/ml/`, `notebooks/`, `output/` |
-| Backend/API Developer | Linda | `api/`, `src/utils/` |
-| Frontend/UI Developer | Dhini | `app/`, `public/` |
+## Data Sources
 
-## Persyaratan Sistem
+| Data | Source |
+|---|---|
+| Agricultural production | BPS and DKPP Kabupaten Kediri |
+| Food prices | Siskaperbapo Provinsi Jawa Timur |
+| Weather forecasts | BMKG |
+| Modeling datasets | Prepared local datasets and CSV outputs |
 
-Sebelum menjalankan proyek, pastikan perangkat telah memiliki:
+### External Data Integration
 
-- Python 3.11
-- Git
-- Akses ke database Supabase PostgreSQL
-- Seluruh dependency yang tercantum dalam `requirements.txt`
+**Siskaperbapo Jawa Timur**
 
-## Instalasi dan Konfigurasi Lokal
+Website: https://siskaperbapo.jatimprov.go.id/
+
+Used for consumer-level food price information in Kabupaten Kediri.
+
+**BMKG**
+
+Website: https://api.bmkg.go.id/
+
+Used for public weather forecast information.
+
+---
+
+## Installation
 
 ### 1. Clone Repository
 
@@ -79,122 +282,124 @@ git clone https://github.com/zarahrnw/AgriDash-0.1.git
 cd AgriDash-0.1
 ```
 
-### 2. Membuat Virtual Environment
+### 2. Create Virtual Environment
 
-**Windows (PowerShell):**
+Windows PowerShell:
 
 ```powershell
 python -m venv venv
-venv\Scripts\activate
+venv\Scripts\Activate.ps1
 ```
 
-**macOS/Linux:**
+macOS / Linux:
 
 ```bash
 python3 -m venv venv
 source venv/bin/activate
 ```
 
-### 3. Instalasi Dependencies
+### 3. Install Dependencies
 
 ```bash
+python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-### 4. Konfigurasi Environment Variables
+---
 
-Buat file `.env` pada direktori utama proyek dengan konfigurasi berikut:
+## Configuration
+
+Create a `.env` file in the project directory if the application requires environment-based configuration.
+
+Example:
 
 ```env
-DATABASE_URL="postgresql://..."
-SECRET_KEY="ganti_dengan_kunci_rahasia_panjang"
-ALGORITHM="HS256"
-API_INDONESIA_KEY="aip_live_xxxxxxxxxxxxxxxxxxxxx"
+DATABASE_URL=postgresql://user:password@host:port/database
+SECRET_KEY=replace_with_a_secure_random_secret
+ALGORITHM=HS256
+AGRIDASH_ENVIRONMENT=development
 ```
 
-**Keterangan:**
-
-| Variabel | Deskripsi |
+| Variable | Description |
 |---|---|
-| `DATABASE_URL` | Connection string database Supabase PostgreSQL. Disarankan menggunakan Session Pooler. |
-| `SECRET_KEY` | Kunci rahasia untuk autentikasi JWT. |
-| `ALGORITHM` | Algoritma yang digunakan untuk proses signing JWT. |
-| `API_INDONESIA_KEY` | API Key dari [API Indonesia](https://apiindonesia.id) untuk mengakses data harga pangan. |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `SECRET_KEY` | Secret key used for JWT signing |
+| `ALGORITHM` | JWT signing algorithm |
+| `AGRIDASH_ENVIRONMENT` | Application environment |
 
-**Catatan keamanan:**
-- Jangan mengunggah file `.env` yang berisi kredensial asli ke GitHub.
-- Pastikan `.env` tercantum dalam `.gitignore`.
-- Gunakan `.env.example` sebagai template konfigurasi tanpa kredensial asli.
+Configuration requirements may depend on the active backend implementation.
 
-### 5. Menjalankan Backend
+**Security Notes**
+
+- Never commit real credentials or secrets to GitHub.
+- Keep `.env` excluded through `.gitignore`.
+- Use a strong secret key for JWT authentication.
+- Do not expose database credentials in frontend code.
+
+---
+
+## Running the Application
+
+Start the FastAPI server from the project root:
 
 ```bash
 uvicorn api.main:app --reload
 ```
 
-Backend dapat diakses melalui:
+Once the server is running, access the application through:
 
-```text
-http://127.0.0.1:8000
-```
+| Service | URL |
+|---|---|
+| AgriDash Web Application | http://127.0.0.1:8000/app/index.html |
+| Swagger UI | http://127.0.0.1:8000/docs |
+| ReDoc | http://127.0.0.1:8000/redoc |
 
-### 6. Menjalankan Automated Testing
+The frontend is served directly by FastAPI. A separate frontend development server is not required for the standard local application workflow.
+
+---
+
+## API Documentation
+
+FastAPI automatically provides interactive API documentation.
+
+- Swagger UI: `/docs`
+- ReDoc: `/redoc`
+
+The available endpoints depend on the API modules registered in the current backend implementation.
+
+---
+
+## Testing
+
+Run the automated test suite from the project root:
 
 ```bash
 python -m pytest -v
 ```
 
-## Dokumentasi API
-
-AgriDash menggunakan FastAPI untuk menyediakan dokumentasi endpoint secara otomatis.
-
-| Dokumentasi | URL |
-|---|---|
-| Swagger UI | `http://127.0.0.1:8000/docs` |
-| ReDoc | `http://127.0.0.1:8000/redoc` |
-
-### Endpoint Utama
-
-| Modul | Method | Endpoint | Kegunaan |
-|---|---|---|---|
-| Autentikasi | POST | `/api/v1/auth/register` | Registrasi pengguna |
-| Autentikasi | POST | `/api/v1/auth/login` | Login pengguna |
-| Tanaman Pangan | GET | `/api/v1/tanaman-pangan` | Mengakses data tanaman pangan |
-| Cuaca dan EWS | GET | `/api/v1/ews-cuaca/{kode_wilayah}` | Informasi cuaca dan peringatan dini |
-| Data Center | POST | `/api/v1/tanaman-pangan/upload` | Unggah data dengan token Admin |
-| Harga Pangan | GET | `/api/v1/harga-pangan` | Mengakses data harga pangan Bapanas |
-| Prediksi | POST | `/api/v1/prediksi` | Simulasi prediksi produksi |
-| ML Clustering | GET | `/api/v1/model/clustering` | Mengakses hasil analisis clustering |
-| ML PCA | GET | `/api/v1/model/pca` | Mengakses hasil analisis PCA |
-| ML Forecasting | GET | `/api/v1/model/forecasting` | Mengakses hasil analisis time series |
-| Dashboard | GET | `/api/v1/dashboard-eksekutif` | Mengakses ringkasan data dashboard |
-
-## Sumber Data
-
-| Data | Sumber |
-|---|---|
-| Hortikultura, perkebunan, peternakan, dan perikanan | BPS Kabupaten Kediri |
-| Tanaman pangan | Estimasi berbasis proporsi luas sawah per kecamatan |
-| Cuaca | API BMKG |
-| Harga pangan | API Indonesia (Badan Pangan Nasional) |
-| Ketahanan pangan | Badan Pangan Nasional (Bapanas) |
-
-## Status Pengembangan
-
-**Versi:** 0.1.0  
-**Status:** Dalam pengembangan aktif.
-
-Pengembangan mencakup integrasi Backend API, database, pengolahan data, serta implementasi model Machine Learning.
-
-## Kontributor
-
-| Nama | Peran |
-|---|---|
-| Zarah | Data Engineer |
-| Zerlina | ML Engineer |
-| Linda | Backend/API Developer |
-| Dhini | Frontend/UI Developer |
+Testing may include API behavior, data processing, authentication, and application service validation.
 
 ---
 
-AgriDash dikembangkan sebagai bagian dari program hilirisasi SINERGI untuk mendukung analisis data pertanian dan ketahanan pangan Kabupaten Kediri.
+## Team
+
+| Role | Contributor | Responsibility |
+|---|---|---|
+| Data Engineer | Zarah | Data preparation, ETL, and dataset management |
+| ML Engineer | Zerlina | Clustering, PCA, and ETS forecasting |
+| Backend / API Developer | Linda | FastAPI, API integration, authentication, and backend services |
+| Frontend / UI Developer | Dhini | Dashboard interface, visualization, and user experience |
+
+---
+
+## Project Information
+
+AgriDash is developed as an agricultural analytics platform for Kabupaten Kediri under the **SINERGI** downstreaming program.
+
+The project aims to support data-driven agricultural planning through integrated information, statistical analysis, machine learning, and interactive visualization.
+
+---
+
+<p align="center">
+  <b>AgriDash — Turning Agricultural Data into Strategic Insights</b>
+</p>
