@@ -91,7 +91,7 @@ passwordChangeForm.addEventListener("submit", async function (event) {
     }
 });
 
-window.AgriAuth.restoreSession().then(function (user) {
+window.AgriAuth.clearSession().then(function (user) {
     if (!user) return;
     if (user.must_change_password) {
         showPasswordChange();
