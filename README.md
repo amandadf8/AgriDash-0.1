@@ -322,10 +322,12 @@ AGRIDASH_ENVIRONMENT=development
 
 | Variable | Description |
 |---|---|
-| `DATABASE_URL` | PostgreSQL connection string |
+| `DATABASE_URL` | PostgreSQL connection string for other application integrations |
+| `AGRIDASH_AUTH_DATABASE_URL` | Dedicated PostgreSQL connection string for auth persistence |
 | `SECRET_KEY` | Secret key used for JWT signing |
 | `ALGORITHM` | JWT signing algorithm |
 | `AGRIDASH_ENVIRONMENT` | Application environment |
+| `AGRIDASH_AUTH_DATABASE_URL` | Persistent PostgreSQL URL for Vercel auth users and audit records |
 
 Configuration requirements may depend on the active backend implementation.
 
@@ -335,6 +337,27 @@ Configuration requirements may depend on the active backend implementation.
 - Keep `.env` excluded through `.gitignore`.
 - Use a strong secret key for JWT authentication.
 - Do not expose database credentials in frontend code.
+
+### Vercel authentication storage
+
+Vercel's function filesystem is not persistent. Configure `AGRIDASH_AUTH_DATABASE_URL`
+in the Vercel project settings with a PostgreSQL connection string from a provider such
+as Neon. Set it for every deployment environment. The application uses local JSON files
+only outside Vercel when no database URL is configured.
+
+Before deploying the version that removes the local auth files from Git, migrate them
+once from a trusted local checkout:
+
+```powershell
+$env:AGRIDASH_AUTH_DATABASE_URL = "your-postgresql-connection-string"
+python -m api.migrate_auth_storage
+```
+
+The migration preserves all account fields and password hashes, imports every audit
+entry, skips identical rows if rerun, and stops without overwriting conflicting rows.
+Keep the local auth files until migration completes and the database contents are
+verified. Then set the same database URL in Vercel, redeploy, and test login using an
+existing account.
 
 ---
 

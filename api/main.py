@@ -32,6 +32,8 @@ from jose import JWTError, jwt
 from sklearn.preprocessing import StandardScaler
 from sklearn.decomposition import PCA
 
+from api import auth_storage
+
 # --- Auto-load .env & lightweight cache helpers ---
 try:
     from dotenv import load_dotenv
@@ -409,7 +411,15 @@ class PrediksiRequest(BaseModel):
 
 def read_users():
     with FILE_LOCK:
-        if not USERS_FILE.exists():
+        database_url = auth_storage.configured_database_url()
+        if database_url:
+            users = auth_storage.read_users()
+        elif os.getenv("VERCEL") == "1":
+            raise RuntimeError(
+                "Persistent auth storage is required on Vercel. "
+                "Set AGRIDASH_AUTH_DATABASE_URL."
+            )
+        elif not USERS_FILE.exists():
             users = []
         else:
             try:
@@ -422,46 +432,25 @@ def read_users():
         changed = False
         for account in BOOTSTRAP_ACCOUNTS:
             username = account["username"]
-            matching = [
-                index for index, user in enumerate(users)
-                if str(user.get("username", "")).casefold() == username.casefold()
-            ]
+            if any(
+                str(user.get("username", "")).casefold() == username.casefold()
+                for user in users
+            ):
+                continue
 
-            if matching:
-                user = users[matching[0]]
-                duplicate_indices = set(matching[1:])
-                if duplicate_indices:
-                    users = [entry for index, entry in enumerate(users) if index not in duplicate_indices]
-                    changed = True
-                if user.get("username") != username:
-                    user["username"] = username
-                    changed = True
-                if user.get("role") != account["role"]:
-                    user["role"] = account["role"]
-                    changed = True
-                if (
-                    user.get("bootstrap_version") != BOOTSTRAP_ACCOUNT_VERSION
-                    or not user.get("password_hash")
-                    or "must_change_password" not in user
-                ):
-                    user["password_hash"] = pwd_context.hash(account["password"])
-                    user["must_change_password"] = True
-                    user["bootstrap_version"] = BOOTSTRAP_ACCOUNT_VERSION
-                    changed = True
-            else:
-                next_id = max(
-                    (entry.get("id", 0) for entry in users if isinstance(entry.get("id", 0), int)),
-                    default=0,
-                ) + 1
-                users.append({
-                    "id": next_id,
-                    "username": username,
-                    "password_hash": pwd_context.hash(account["password"]),
-                    "role": account["role"],
-                    "must_change_password": True,
-                    "bootstrap_version": BOOTSTRAP_ACCOUNT_VERSION,
-                })
-                changed = True
+            next_id = max(
+                (entry.get("id", 0) for entry in users if isinstance(entry.get("id", 0), int)),
+                default=0,
+            ) + 1
+            users.append({
+                "id": next_id,
+                "username": username,
+                "password_hash": pwd_context.hash(account["password"]),
+                "role": account["role"],
+                "must_change_password": True,
+                "bootstrap_version": BOOTSTRAP_ACCOUNT_VERSION,
+            })
+            changed = True
 
         if changed:
             save_users(users)
@@ -480,6 +469,14 @@ def require_changed_demo_passwords_in_production():
         raise RuntimeError("Change all initial demo passwords before starting in production.")
 
 def save_users(users):
+    if auth_storage.configured_database_url():
+        auth_storage.save_users(users)
+        return
+    if os.getenv("VERCEL") == "1":
+        raise RuntimeError(
+            "Persistent auth storage is required on Vercel. "
+            "Set AGRIDASH_AUTH_DATABASE_URL."
+        )
     AUTH_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=AUTH_DIR, suffix=".json", delete=False) as temp:
         json.dump(users, temp, ensure_ascii=False, indent=2)
@@ -514,9 +511,17 @@ def get_current_super_admin(user: dict = Depends(get_current_user)):
     return user
 
 def write_audit(username, action, details=""):
-    AUTH_DIR.mkdir(parents=True, exist_ok=True)
     entry = {"username": username, "aktivitas": action, "details": details, "waktu": datetime.now().strftime("%d-%m-%Y %H:%M:%S")}
     with FILE_LOCK:
+        if auth_storage.configured_database_url():
+            auth_storage.append_audit(entry)
+            return
+        if os.getenv("VERCEL") == "1":
+            raise RuntimeError(
+                "Persistent auth storage is required on Vercel. "
+                "Set AGRIDASH_AUTH_DATABASE_URL."
+            )
+        AUTH_DIR.mkdir(parents=True, exist_ok=True)
         with AUDIT_FILE.open("a", encoding="utf-8") as file:
             file.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
@@ -1001,6 +1006,14 @@ def get_harga_pangan():
 
 @app.get("/api/v1/audit-trail")
 def get_audit_trail(user: dict = Depends(get_current_super_admin)):
+    if auth_storage.configured_database_url():
+        rows = auth_storage.read_audit()
+        return {"total": len(rows), "data": rows}
+    if os.getenv("VERCEL") == "1":
+        raise RuntimeError(
+            "Persistent auth storage is required on Vercel. "
+            "Set AGRIDASH_AUTH_DATABASE_URL."
+        )
     if not AUDIT_FILE.exists(): return {"total": 0, "data": []}
     with FILE_LOCK:
         lines = AUDIT_FILE.read_text(encoding="utf-8").splitlines()

@@ -1,31 +1,41 @@
-# Troubleshooting Login AgriDash (`401 Unauthorized`)
+# Troubleshooting Login AgriDash
 
-Pesan **"Username atau password salah"** (`401 Unauthorized` pada `POST /api/v1/auth/login`) terjadi ketika kredensial tidak cocok dengan data di backend atau halaman login diakses langsung lewat protokol `file://` (`file:///D:/AgriDash-0.1/app/login.html`) alih-alih melalui server Uvicorn (`http://127.0.0.1:8000`).
+## Login gagal di Vercel
 
----
+Login menggunakan data yang dibaca backend. `users.json` dan `audit_trail.jsonl`
+tidak dapat dipakai sebagai penyimpanan Vercel karena filesystem function bersifat
+sementara dan perubahan file tidak dibagikan secara konsisten ke instance lain.
+Jika database belum dikonfigurasi atau data lama belum dimigrasikan, akun lama tidak
+akan ditemukan atau hash lama tidak akan tersedia.
 
-## 1. Buka Aplikasi Lewat Server Backend
+1. Pastikan `AGRIDASH_AUTH_DATABASE_URL` telah diatur pada Vercel untuk environment
+   deployment yang aktif.
+2. Jalankan migrasi satu kali dari checkout tepercaya yang masih memiliki file auth:
+   `python -m api.migrate_auth_storage`.
+3. Pastikan migrasi selesai tanpa konflik sebelum membuat deployment baru.
+4. Coba login dengan kredensial yang sudah ada. Migrasi mempertahankan password hash
+   sehingga tidak memerlukan reset password.
 
-1. **Akses URL Server:** Pastikan `uvicorn` berjalan di `http://127.0.0.1:8000`, lalu buka `http://127.0.0.1:8000/app/login.html` (atau `http://127.0.0.1:8000/` jika sudah diarahkan ke login).
-   - *Verifikasi:* Address bar memakai `http://127.0.0.1:8000/...` dan form login tampil normal.
-2. **Bersihkan Storage Browser:** Buka **DevTools** (`F12` / `Ctrl + Shift + I`) → tab **Application / Storage** → hapus `localStorage` dan `sessionStorage` untuk `127.0.0.1:8000`, lalu *refresh*.
-   - *Verifikasi:* `localStorage` dan `sessionStorage` kosong sebelum mencoba masuk.
-3. **Login Ulang:** Ketik kredensial secara manual tanpa spasi berlebih (`superadmin` / `super123` atau `user` / `user123`).
-   - *Verifikasi:* Login mengarah ke dashboard (`200 OK`); jika masih gagal, lanjut ke bagian backend.
+Jangan masukkan kredensial database ke kode frontend, commit, atau log. Jangan menghapus
+salinan lokal file auth sebelum migrasi selesai dan data database diverifikasi.
 
----
+## Menjalankan lokal
 
-## 2. Penyebab `401 Unauthorized` di Backend (`api/auth`)
+Tanpa `AGRIDASH_AUTH_DATABASE_URL` atau `DATABASE_URL`, backend lokal memakai file auth
+di `api/auth`. Buka aplikasi melalui backend Uvicorn, bukan lewat URL `file://`:
 
-- **Password tersimpan dalam bentuk hash atau berbeda dari password awal:** Password di database/storage bisa berupa hash (`bcrypt`/SHA) atau hanya dipakai saat *seeding* awal.
-- **Akun belum di-seed atau payload tidak sesuai:** Data `superadmin` / `user` belum tersedia di penyimpanan/database, atau field pada payload `login.js` tidak cocok dengan schema di `api/schemas`.
-- **Password akun sudah pernah diubah:** Kredensial awal tidak lagi sama dengan data aktif.
+```powershell
+uvicorn api.main:app --reload
+```
 
----
+Kemudian buka `http://127.0.0.1:8000/app/login.html`.
 
-## 3. Cek & Reset Kredensial di Kode Backend
+## Memeriksa error
 
-1. **Periksa logika autentikasi:** Cek `api/auth`, `api/routers`, dan `api/services` untuk melihat cara verifikasi password dan pencocokan user.
-2. **Periksa proses seed user:** Pastikan inisialisasi/seed data membuat akun `superadmin` dan `user` dengan password yang sesuai.
-3. **Reset atau sesuaikan kredensial:** Perbarui data user/hash atau data seed, simpan file, lalu biarkan `uvicorn --reload` memuat ulang perubahan.
-4. **Cek respons API:** Ulangi login sambil memantau tab **Network** di browser dan pastikan respons `POST /api/v1/auth/login` berstatus `200 OK`.
+- `401 Username atau password salah`: backend berhasil dijangkau, tetapi akun/password
+  yang diperiksa tidak cocok dengan penyimpanan yang sedang digunakan. Jangan reset
+  kredensial. Verifikasi penyimpanan dan status migrasi.
+- Error konfigurasi persistent storage di Vercel: set `AGRIDASH_AUTH_DATABASE_URL`,
+  jalankan migrasi, lalu redeploy.
+- Error koneksi database: verifikasi URL dan akses jaringan database melalui pengaturan
+  environment Vercel. Jangan menyalin connection string ke log atau issue publik.

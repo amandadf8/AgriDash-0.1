@@ -1,13 +1,23 @@
 import json
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
 
 from api import main as api_main
+from api import auth_storage
 from api.main import app, get_current_user
 
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def isolate_auth_storage_from_external_environment(monkeypatch):
+    monkeypatch.delenv("AGRIDASH_AUTH_DATABASE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("VERCEL", raising=False)
 
 
 def test_current_user_requires_token():
@@ -166,7 +176,7 @@ def test_demo_accounts_are_seeded_hashed_and_preserve_existing_users(monkeypatch
     superadmin = accounts["superadmin"]
     superadmin["password_hash"] = api_main.pwd_context.hash("Replacement-Password-123!")
     superadmin["must_change_password"] = False
-    api_main.save_users(users + [dict(superadmin)])
+    api_main.save_users(users)
 
     updated = api_main.read_users()
     assert sum(user["username"] == "superadmin" for user in updated) == 1
@@ -174,6 +184,124 @@ def test_demo_accounts_are_seeded_hashed_and_preserve_existing_users(monkeypatch
     seeded_superadmin = next(user for user in updated if user["username"] == "superadmin")
     assert seeded_superadmin["must_change_password"] is False
     assert api_main.pwd_context.verify("Replacement-Password-123!", seeded_superadmin["password_hash"])
+
+
+def test_existing_bootstrap_accounts_keep_hash_role_and_flags(monkeypatch, tmp_path):
+    accounts = [
+        {
+            "id": 4,
+            "username": "superadmin",
+            "password_hash": api_main.pwd_context.hash("existing-password"),
+            "role": "admin",
+            "must_change_password": False,
+            "bootstrap_version": 0,
+            "custom_status": "preserve",
+        },
+        {
+            "id": 5,
+            "username": "user",
+            "password_hash": api_main.pwd_context.hash("another-existing-password"),
+            "role": "user",
+            "must_change_password": False,
+            "bootstrap_version": 1,
+        },
+    ]
+    users_file = tmp_path / "users.json"
+    users_file.write_text(json.dumps(accounts), encoding="utf-8")
+    monkeypatch.setattr(api_main, "AUTH_DIR", tmp_path)
+    monkeypatch.setattr(api_main, "USERS_FILE", users_file)
+    monkeypatch.setattr(
+        api_main,
+        "BOOTSTRAP_ACCOUNTS",
+        (
+            {"username": "superadmin", "role": "super_admin", "password": "unrelated-initial"},
+            {"username": "user", "role": "user", "password": "unrelated-initial"},
+        ),
+    )
+    monkeypatch.delenv("AGRIDASH_AUTH_DATABASE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("VERCEL", raising=False)
+
+    loaded = api_main.read_users()
+
+    assert loaded == accounts
+    assert api_main.pwd_context.verify("existing-password", loaded[0]["password_hash"])
+    assert api_main.pwd_context.verify("another-existing-password", loaded[1]["password_hash"])
+    assert json.loads(users_file.read_text(encoding="utf-8")) == accounts
+
+
+def test_auth_migration_preserves_existing_hashes_and_is_idempotent(monkeypatch):
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    password_hash = api_main.pwd_context.hash("legacy-password")
+    accounts = [{
+        "id": 9,
+        "username": "legacy",
+        "password_hash": password_hash,
+        "role": "admin",
+        "must_change_password": False,
+    }]
+    audit_lines = ['{"username":"legacy","aktivitas":"Login","details":"Login berhasil","waktu":"01-01-2024 10:00:00"}']
+
+    assert auth_storage.migrate_legacy_data(accounts, audit_lines, engine) == (1, 1)
+    assert auth_storage.migrate_legacy_data(accounts, audit_lines, engine) == (0, 0)
+    migrated = auth_storage.read_users(engine)
+
+    assert migrated == accounts
+    assert migrated[0]["password_hash"] == password_hash
+    assert api_main.pwd_context.verify("legacy-password", migrated[0]["password_hash"])
+    assert auth_storage.read_audit(engine=engine) == [json.loads(audit_lines[0])]
+
+    monkeypatch.setattr(api_main, "read_users", lambda: migrated)
+    monkeypatch.setattr(api_main, "write_audit", lambda *args, **kwargs: None)
+    response = client.post(
+        "/api/v1/auth/login",
+        data={"username": "legacy", "password": "legacy-password"},
+    )
+    assert response.status_code == 200
+
+
+def test_auth_migration_does_not_overwrite_conflicting_accounts():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    existing = {
+        "id": 1,
+        "username": "existing",
+        "password_hash": api_main.pwd_context.hash("preserved-password"),
+        "role": "user",
+        "must_change_password": False,
+    }
+    auth_storage.save_users([existing], engine)
+    conflicting = dict(existing, role="admin")
+
+    with pytest.raises(auth_storage.MigrationConflictError):
+        auth_storage.migrate_legacy_data([conflicting], [], engine)
+
+    assert auth_storage.read_users(engine) == [existing]
+
+
+def test_vercel_requires_persistent_auth_database(monkeypatch):
+    monkeypatch.setenv("VERCEL", "1")
+
+    with pytest.raises(RuntimeError, match="Persistent auth storage is required on Vercel"):
+        api_main.read_users()
+
+
+def test_auth_storage_errors_do_not_expose_database_url():
+    database_password = "must-not-appear-in-errors"
+
+    with pytest.raises(auth_storage.AuthStorageError) as error:
+        auth_storage.get_engine(
+            "unsupported://user:{}@database.invalid/auth".format(database_password)
+        )
+
+    assert database_password not in str(error.value)
 
 
 def test_bootstrap_user_must_change_password_before_super_admin_actions(monkeypatch):
