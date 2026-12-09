@@ -1720,7 +1720,7 @@ if _app_static_dir.is_dir():
 
 @app.get("/")
 def root():
-    return RedirectResponse(_app_static_dir / "/app/")
+    return RedirectResponse(_app_static_dir / "/app/login.html")
 
 # =========================================================
 # DASHBOARD HORTIKULTURA
