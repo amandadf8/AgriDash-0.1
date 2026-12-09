@@ -1,2 +1,28 @@
+[project]
+name = "agridash"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+
+dependencies = [
+    "fastapi==0.110.0",
+    "uvicorn[standard]==0.29.0",
+    "starlette==0.36.3",
+    "SQLAlchemy==2.0.30",
+    "psycopg2-binary==2.9.9",
+    "pydantic==2.7.1",
+    "pydantic-settings==2.2.1",
+    "python-dotenv==1.0.1",
+    "python-jose[cryptography]==3.3.0",
+    "passlib[bcrypt]==1.7.4",
+    "bcrypt==4.0.1",
+    "python-multipart==0.0.9",
+    "pandas==2.2.2",
+    "numpy==1.26.4",
+    "openpyxl==3.1.2",
+    "scikit-learn==1.5.2",
+    "requests==2.32.4",
+    "beautifulsoup4==4.13.4"
+]
+
 [tool.vercel]
 entrypoint = "api.main:app"
