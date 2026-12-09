@@ -18,3 +18,5 @@ setup_test.py
 
 # IDE
 .vscode/
+.vercel
+.env*.local
