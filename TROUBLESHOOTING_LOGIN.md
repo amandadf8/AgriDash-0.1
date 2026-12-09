@@ -1,5 +1,13 @@
 # Troubleshooting Login AgriDash
 
+## Routing Vercel
+
+Set **Root Directory** pada Vercel ke direktori repository yang berisi
+`pyproject.toml` dan `vercel.json`. Gunakan FastAPI framework preset; konfigurasi
+repository menetapkan entrypoint `api.main:app`, sehingga seluruh path termasuk
+`/api/v1/*`, `/health`, `/docs`, dan `/openapi.json` ditangani aplikasi yang sama.
+Frontend dan asetnya disajikan dari direktori `app` pada domain yang sama.
+
 ## Login gagal di Vercel
 
 Login menggunakan data yang dibaca backend. `users.json` dan `audit_trail.jsonl`

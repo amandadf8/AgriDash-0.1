@@ -25,6 +25,40 @@ def test_current_user_requires_token():
     assert response.status_code == 401
 
 
+def test_vercel_routes_reach_fastapi_and_frontend_assets():
+    health = client.get("/health")
+    docs = client.get("/docs")
+    schema = client.get("/openapi.json")
+    login_page = client.get("/")
+    login_script = client.get("/login.js")
+    login_style = client.get("/login.css")
+    login_image = client.get("/aset/loginKiri.jpg")
+    app_mount_page = client.get("/app/login.html")
+
+    assert health.status_code == 200
+    assert docs.status_code == 200
+    assert schema.status_code == 200
+    assert "/api/v1/auth/login" in schema.json()["paths"]
+    assert login_page.status_code == 200
+    assert "text/html" in login_page.headers["content-type"]
+    assert login_script.status_code == 200
+    assert login_style.status_code == 200
+    assert login_image.status_code == 200
+    assert app_mount_page.status_code == 200
+
+
+def test_login_path_reaches_fastapi_auth_route(monkeypatch):
+    monkeypatch.setattr(api_main, "read_users", lambda: [])
+
+    response = client.post(
+        "/api/v1/auth/login",
+        data={"username": "not-found", "password": "not-a-password"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Username atau password salah."
+
+
 @pytest.mark.parametrize("role", ["super_admin", "admin", "user"])
 def test_current_user_returns_backend_identity_and_role(role):
     previous_override = app.dependency_overrides.get(get_current_user)

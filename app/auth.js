@@ -84,7 +84,11 @@
             data = {};
         }
         if (!response.ok) {
-            const error = new Error(data.detail || `Permintaan autentikasi gagal (HTTP ${response.status}).`);
+            let message = data.detail || `Permintaan autentikasi gagal (HTTP ${response.status}).`;
+            if (response.status === 404) {
+                message = "Endpoint autentikasi tidak ditemukan (HTTP 404). Periksa routing deployment Vercel.";
+            }
+            const error = new Error(message);
             error.status = response.status;
             throw error;
         }

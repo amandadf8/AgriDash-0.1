@@ -1720,14 +1720,7 @@ if _app_static_dir.is_dir():
 
 @app.get("/")
 def root():
-    return {
-        "app": "AgriDash API",
-        "version": "0.1.0",
-        "docs": "/docs",
-        "health": "/health",
-        "timestamp": datetime.now().isoformat()
-    }
-
+    return FileResponse(_app_static_dir / "index.html")
 
 # =========================================================
 # DASHBOARD HORTIKULTURA
@@ -1778,6 +1771,10 @@ def get_dashboard_hortikultura():
         "klaster": klaster,
         "prediksi": prediksi
     }
+
+
+if _app_static_dir.is_dir():
+    app.mount("/", StaticFiles(directory=str(_app_static_dir), html=True), name="frontend")
 
 
 
