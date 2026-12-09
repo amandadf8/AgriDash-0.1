@@ -3,7 +3,7 @@
    Kabupaten Kediri
 ========================================================== */
 
-const API_BASE_URL = window.AGRI_API_BASE_URL || "http://127.0.0.1:8000";
+const API_BASE_URL = window.AGRI_API_BASE_URL || window.location.origin;
 const GEOJSON_URL = "./aset/kediri_kecamatan.geojson";
 const DEFAULT_ADM4 = "35.06.01.2001";
 
