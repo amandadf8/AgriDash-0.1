@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from api import main as api_main
 from api import auth_storage
+from api import reset_auth_passwords
 from api.main import app, get_current_user
 
 
@@ -318,6 +319,149 @@ def test_auth_migration_does_not_overwrite_conflicting_accounts():
         auth_storage.migrate_legacy_data([conflicting], [], engine)
 
     assert auth_storage.read_users(engine) == [existing]
+
+
+def test_controlled_password_reset_updates_database_hashes_and_reports_verification(monkeypatch):
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    accounts = [
+        {
+            "id": 3,
+            "username": "superadmin",
+            "password_hash": api_main.pwd_context.hash("old-superadmin-password"),
+            "role": "super_admin",
+            "must_change_password": False,
+            "bootstrap_version": 1,
+        },
+        {
+            "id": 8,
+            "username": "user",
+            "password_hash": api_main.pwd_context.hash("old-user-password"),
+            "role": "user",
+            "must_change_password": False,
+            "bootstrap_version": 1,
+        },
+        {
+            "id": 11,
+            "username": "other",
+            "password_hash": api_main.pwd_context.hash("unchanged-password"),
+            "role": "admin",
+            "must_change_password": False,
+        },
+    ]
+    auth_storage.save_users(accounts, engine)
+    audit_entry = {
+        "username": "superadmin",
+        "aktivitas": "existing audit event",
+        "details": "preserve",
+        "waktu": "01-01-2024 10:00:00",
+    }
+    auth_storage.append_audit(audit_entry, engine)
+
+    new_passwords = {
+        "superadmin": "New-Superadmin-Password-123!",
+        "user": "New-User-Password-456!",
+    }
+    results = reset_auth_passwords.reset_passwords(new_passwords, engine)
+
+    database_account_list = auth_storage.read_users(engine)
+    database_accounts = {account["username"]: account for account in database_account_list}
+    original_by_username = {account["username"]: account for account in accounts}
+    assert results == {"superadmin": True, "user": True}
+    for username, password in new_passwords.items():
+        assert api_main.pwd_context.verify(
+            password, database_accounts[username]["password_hash"]
+        )
+        for key in original_by_username[username]:
+            if key != "password_hash":
+                assert database_accounts[username][key] == original_by_username[username][key]
+
+    assert database_accounts["other"] == accounts[2]
+    assert auth_storage.read_audit(engine=engine) == [audit_entry]
+
+    monkeypatch.setattr(api_main, "read_users", lambda: database_account_list)
+    monkeypatch.setattr(api_main, "write_audit", lambda *args, **kwargs: None)
+    for username, password in new_passwords.items():
+        login = client.post(
+            "/api/v1/auth/login",
+            data={"username": username, "password": password},
+        )
+        assert login.status_code == 200
+    assert auth_storage.read_audit(engine=engine) == [audit_entry]
+
+
+def test_controlled_password_reset_is_atomic_when_a_target_account_is_missing():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    existing = {
+        "id": 1,
+        "username": "superadmin",
+        "password_hash": api_main.pwd_context.hash("preserved-password"),
+        "role": "super_admin",
+        "must_change_password": False,
+    }
+    auth_storage.save_users([existing], engine)
+
+    with pytest.raises(auth_storage.AuthAccountNotFoundError):
+        reset_auth_passwords.reset_passwords(
+            {
+                "superadmin": "New-Superadmin-Password-123!",
+                "user": "New-User-Password-456!",
+            },
+            engine,
+        )
+
+    assert auth_storage.read_users(engine) == [existing]
+
+
+def test_reset_script_prints_only_per_account_verification_results(monkeypatch, capsys):
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    auth_storage.save_users([
+        {
+            "id": 3,
+            "username": "superadmin",
+            "password_hash": api_main.pwd_context.hash("old-superadmin-password"),
+            "role": "super_admin",
+        },
+        {
+            "id": 8,
+            "username": "user",
+            "password_hash": api_main.pwd_context.hash("old-user-password"),
+            "role": "user",
+        },
+    ], engine)
+    entered_passwords = iter([
+        "New-Superadmin-Password-123!",
+        "New-Superadmin-Password-123!",
+        "New-User-Password-456!",
+        "New-User-Password-456!",
+    ])
+    monkeypatch.setattr(auth_storage, "configured_database_url", lambda: "configured")
+    monkeypatch.setattr(auth_storage, "get_engine", lambda: engine)
+    monkeypatch.setattr(
+        reset_auth_passwords.getpass,
+        "getpass",
+        lambda _prompt: next(entered_passwords),
+    )
+
+    reset_auth_passwords.main()
+
+    output = capsys.readouterr().out
+    assert output.splitlines() == ["superadmin: True", "user: True"]
+    assert all(password not in output for password in [
+        "New-Superadmin-Password-123!",
+        "New-User-Password-456!",
+    ])
 
 
 def test_vercel_requires_persistent_auth_database(monkeypatch):

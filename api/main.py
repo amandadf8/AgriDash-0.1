@@ -27,12 +27,13 @@ from fastapi.security import (
     OAuth2PasswordRequestForm
 )
 from pydantic import BaseModel
-from passlib.context import CryptContext
 from jose import JWTError, jwt
 from sklearn.preprocessing import StandardScaler
 from sklearn.decomposition import PCA
 
 from api import auth_storage
+from api.auth_passwords import pwd_context
+from fastapi.responses import RedirectResponse
 
 # --- Auto-load .env & lightweight cache helpers ---
 try:
@@ -386,7 +387,6 @@ def build_status_wilayah():
 # 6. AUTHENTICATION
 # =========================================================
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 BOOTSTRAP_ACCOUNTS = (
@@ -1720,7 +1720,7 @@ if _app_static_dir.is_dir():
 
 @app.get("/")
 def root():
-    return FileResponse(_app_static_dir / "index.html")
+    return FileResponse(_app_static_dir / "/app/")
 
 # =========================================================
 # DASHBOARD HORTIKULTURA
@@ -1773,8 +1773,6 @@ def get_dashboard_hortikultura():
     }
 
 
-if _app_static_dir.is_dir():
-    app.mount("/", StaticFiles(directory=str(_app_static_dir), html=True), name="frontend")
 
 
 

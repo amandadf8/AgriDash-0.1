@@ -11,6 +11,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 class AuthStorageError(RuntimeError):
     pass
+
+
+class AuthAccountNotFoundError(RuntimeError):
+    pass
+
+
 _metadata = MetaData()
 _users = Table(
     "agridash_auth_users",
@@ -110,6 +116,44 @@ def save_users(accounts, engine=None):
                     )
                 else:
                     connection.execute(_users.insert().values(**values))
+    except SQLAlchemyError:
+        raise AuthStorageError("Persistent auth database operation failed.") from None
+
+
+def update_existing_password_hashes(password_hashes, engine=None):
+    if not password_hashes:
+        raise ValueError("At least one account password hash is required.")
+    if any(not username or not password_hash for username, password_hash in password_hashes.items()):
+        raise ValueError("Account usernames and password hashes must not be empty.")
+
+    db = engine or get_engine()
+    _ensure_schema(db)
+    try:
+        with db.begin() as connection:
+            rows = connection.execute(
+                select(_users.c.username, _users.c.account_json)
+                .where(_users.c.username.in_(password_hashes))
+                .with_for_update()
+            ).all()
+            accounts = {username: json.loads(account_json) for username, account_json in rows}
+            missing = set(password_hashes) - set(accounts)
+            if missing:
+                raise AuthAccountNotFoundError(
+                    "Required existing auth account is missing: {}.".format(
+                        ", ".join(sorted(missing))
+                    )
+                )
+
+            for username, password_hash in password_hashes.items():
+                account = accounts[username]
+                if account.get("username") != username:
+                    raise ValueError("Stored account identity does not match its username key.")
+                account["password_hash"] = password_hash
+                connection.execute(
+                    _users.update()
+                    .where(_users.c.username == username)
+                    .values(account_json=serialize_account(account))
+                )
     except SQLAlchemyError:
         raise AuthStorageError("Persistent auth database operation failed.") from None
 
