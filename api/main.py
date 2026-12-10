@@ -984,6 +984,19 @@ def get_harga_pangan():
                     "data": items,
                 }
         except Exception as siskaperbapo_err:
+            import json as _json
+            from pathlib import Path as _Path
+
+            cache_file = _Path(__file__).resolve().parent.parent / "data" / "harga_pangan_cache.json"
+            if cache_file.exists():
+                try:
+                    cached_payload = _json.loads(cache_file.read_text(encoding="utf-8"))
+                    if cached_payload.get("data"):
+                        cached_payload.setdefault("cached_fallback", True)
+                        return cached_payload
+                except Exception:
+                    pass
+
             active_key = os.getenv("API_INDONESIA_KEY") or API_INDONESIA_KEY
             if active_key:
                 response = requests.get(
